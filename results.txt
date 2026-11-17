@@ -1,0 +1,138 @@
+
+==============================================================================
+PART A. Fitting the Bateman model to the Theoph data (nonlinear least squares)
+==============================================================================
+initial guess (log-linear LS on terminal phase): ka=1.500 ke=0.0871 V/F=0.4350
+Gauss-Newton : converged=True its=9 ka=1.4907 ke=0.08012 V/F=0.4848 SSE=274.4491
+Levenberg-M. : converged=True its=8 ka=1.4907 ke=0.08012 V/F=0.4848 SSE=274.4491
+scipy check  : ka=1.4907 ke=0.08012 V/F=0.4848
+cond(J) at the solution = 3.855e+01; cond(J^T J) = 1.486e+03
+poor start [5.  0.5 1. ]: GN converged=False (SSE path ['2.91e+03', 'nan']...)
+                 LM converged=True its=13 -> ka=1.4907 ke=0.08012
+flip-flop solution: ka=0.08012 ke=1.4907 V/F=0.02606 SSE=274.4491 (same SSE -> LS problem has two global minimisers; physiology picks ka > ke)
+
+Per-subject fits (LM):  subj  ka(1/h)  ke(1/h)  V/F(L/kg)  Tmax(h)  Cmax  t1(h)  t2(h)
+     1    1.777   0.0540    0.3693   2.028   9.76  0.351   14.99
+     2    1.943   0.1017    0.4403   1.602   8.49  0.368    7.34
+     3    2.454   0.0814    0.4858   1.436   8.30  0.320    8.07
+     4    1.171   0.0875    0.4276   2.394   8.35  0.592    9.14
+     5    1.471   0.0884    0.4931   2.033   9.93  0.380   10.49
+     6    1.164   0.0995    0.5138   2.311   6.19  0.980    5.31
+     7    0.680   0.1022    0.5046   3.280   7.01  1.157    8.09
+     8    1.376   0.0920    0.5053   2.108   7.39  0.624    7.10
+     9    8.866   0.0866    0.3773   0.527   7.85  0.107    5.85
+    10    0.696   0.0740    0.4386   3.606   9.60  0.761   13.95
+    11    3.849   0.0981    0.5834   0.978   7.66  0.239    5.59
+    12    0.833   0.1056    0.3978   2.840   9.87  0.590   10.56
+  range t1 = 6.4-69.4 min, t2 = 5.3-15.0 h  (between-patient variability)
+
+==============================================================================
+PART B. Root-finding comparison for the reference product
+==============================================================================
+Reference patient: D = 4.5714 mg/kg, ka=1.4907, ke=0.08012, V/F=0.4848
+Tmax=2.0726 h  Cmax=7.9869 mg/L  AUC=117.69 mg*h/L  half-life=8.65 h
+t1* = 0.525252876560372 h (31.52 min),  t2* = 8.607813231977389 h,  window = 8.0826 h
+f'(t1*)=6.02376  f'(t2*)=-0.40056  f''(t2*)=0.03204
+|g1'(t1*)| = 0.11275  |g2'(t2*)| = 0.000099   (both < 1 -> FPI converges)
+|g2'(t1*)| = 8.869 > 1 -> using the t2-map for t1 diverges
+
+[t1] start: bracket (0.0, np.float64(2.0726)), x0=0.0, secant (0.0, 0.1); Brent steps {'bisection': 1, 'secant': 5, 'IQI': 2}
+  method       iters to |e|<1e-12  f-evals   final |e|  observed order p (last values)
+  Bisection                    37       43   9.271e-13  ['-0.888', '-0.127', '1.006']
+  Fixed-point                  13       14   2.742e-14  ['1.000', '1.000', '1.002']
+  Secant                        8        9   0.000e+00  ['1.532', '1.649', '1.606']
+  Brent                         8       10   0.000e+00  ['1.360', '2.622', '1.041']
+  Newton                        5       12   1.110e-16  ['1.954', '1.997', '2.000']
+
+[t2] start: bracket (np.float64(2.0726), 48.0), x0=12.0, secant (12.0, 16.0); Brent steps {'bisection': 0, 'secant': 6, 'IQI': 3}
+  method       iters to |e|<1e-12  f-evals   final |e|  observed order p (last values)
+  Bisection                    43       48   2.114e-13  ['1.518', '0.483', '1.091']
+  Fixed-point                   3        4   1.776e-15  ['0.850', '1.000']
+  Secant                        8        9   0.000e+00  ['1.365', '1.734', '1.577']
+  Brent                         7       11   5.045e-13  ['2.504', '1.030', '0.061']
+  Newton                        4       10   1.776e-15  ['2.057', '1.996', '2.000']
+
+Newton trajectory for t2 from t0 = 12 h; theory M = |f''/(2f')| = 0.039990
+  k= 0  t_k=12.000000000000  |f|=1.190e+00  |e_k|=3.392e+00  |e_k|/|e_k-1|^2=-
+  k= 1  t_k=8.102174208137  |f|=2.067e-01  |e_k|=5.056e-01  |e_k|/|e_k-1|^2=0.043942
+  k= 2  t_k=8.597736495031  |f|=4.038e-03  |e_k|=1.008e-02  |e_k|/|e_k-1|^2=0.039413
+  k= 3  t_k=8.607809172560  |f|=1.626e-06  |e_k|=4.059e-06  |e_k|/|e_k-1|^2=0.039978
+  k= 4  t_k=8.607813231977  |f|=2.656e-13  |e_k|=6.608e-13  |e_k|/|e_k-1|^2=0.040100
+  k= 5  t_k=8.607813231977  |f|=8.882e-16  |e_k|=1.776e-15  |e_k|/|e_k-1|^2=-
+Newton from t0 in [0,30] h:  42.2% -> t1
+Newton from t0 in [0,30] h:  56.9% -> t2
+Newton from t0 in [0,30] h:   0.8% -> fails (overflow / negative time / no convergence)
+  starts converging to t2 lie in [2.290, 19.370] h (not necessarily contiguous)
+  example: t0 = 1.05*Tmax = 2.176 h -> t1 = 34.87 h (first step overshoots)
+
+==============================================================================
+PART C. Generic formulations within the bioequivalence window
+==============================================================================
+Root sensitivity: dt*/dp = -(dC/dp)/C'(t*)  [analytic vs central difference]
+  t1: dt/dF  = -0.83005 h (FD -0.83005)   rel. condition number |F/t * dt/dF|  = 1.580
+  t1: dt/dka = -0.36551 h^2 (FD -0.36551) rel. condition number |ka/t * dt/dka| = 1.037
+  t2: dt/dF  = +12.48256 h (FD +12.48256)   rel. condition number |F/t * dt/dF|  = 1.450
+  t2: dt/dka = -0.47506 h^2 (FD -0.47506) rel. condition number |ka/t * dt/dka| = 0.082
+
+Among all (F, ka) whose Cmax and AUC ratios lie in [80%,125%]:
+  onset shift   t1 - t1_ref : -28.8 to +169.7 min
+  redosing shift t2 - t2_ref: -199.8 to +368.2 min
+  ka ratio range allowed    : 0.14 to 10.00 (grid edge 10)
+  F ratio 0.80: Cmax ratio as ka -> infinity tends to 0.945 (< 1.25: no upper limit on ka)
+  F ratio 1.00: Cmax ratio as ka -> infinity tends to 1.181 (< 1.25: no upper limit on ka)
+With the tighter NTI limits [90%,111.11%]:
+  onset shift : -28.3 to +63.5 min;  redosing shift: -116.2 to +171.9 min
+
+Illustrative products (hypothetical generics built from the reference):
+  product                                F     ka   Tmax   Cmax  Cmax%  AUC%  t1(min)   t2(h) window(h)  BE?
+  Reference (fitted typical patient)  1.00  1.491  2.073   7.99  100.0   100    31.52   8.608     8.083  yes
+  Generic A: slower dissolution       0.95  0.894  2.963   7.07   88.5    95    58.78   8.437     7.457  yes
+  Generic B: at the lower BE edge     0.85  0.999  2.746   6.43   80.5    85    64.07   6.912     5.844  yes
+  Generic C: fast, high exposure      1.15  2.385  1.472   9.64  120.7   115    15.80  10.089     9.826  yes
+  Product X: fails BE (Cmax < 80%)    0.85  0.745  3.353   6.13   76.7    85    88.94   7.205     5.723  NO
+
+==============================================================================
+PART D. Degenerate case Cmax = Cmin (double root, Sauer Thm 1.12-1.13)
+==============================================================================
+Critical bioavailability F_c = Cmin/Cmax = 0.626028700345; root t* = Tmax = 2.072568101265 h
+f''(Tmax) = -0.597158  (closed form -ka*ke*Cmin = -0.597158)
+start t0 = 1.0363 h
+  k   standard Newton |e_k|   ratio   | modified Newton (m=2) |e_k|
+   0  1.036284e+00     -     | 1.036284e+00
+   1  6.494363e-01   0.6267  | 2.625886e-01
+   2  3.779600e-01   0.5820  | 1.783815e-02
+   3  2.073397e-01   0.5486  | 8.324696e-05
+   4  1.092463e-01   0.5269  | 1.825622e-09
+   5  5.617843e-02   0.5142  | 1.825622e-09
+   6  2.850142e-02   0.5073  | (stopped: f = 0 or f' = 0 in floating point)
+   7  1.435692e-02   0.5037  | (stopped: f = 0 or f' = 0 in floating point)
+   8  7.205428e-03   0.5019  | (stopped: f = 0 or f' = 0 in floating point)
+   9  3.609508e-03   0.5009  | (stopped: f = 0 or f' = 0 in floating point)
+  10  1.806459e-03   0.5005  | (stopped: f = 0 or f' = 0 in floating point)
+  11  9.036568e-04   0.5002  | (stopped: f = 0 or f' = 0 in floating point)
+  standard Newton never reaches |e| < 1e-8 (stalls at 1.67e-08, ratio -> 1/2 meanwhile)
+  best |e| reached: standard 1.67e-08, modified 1.83e-09;  sqrt(eps*Cmin/(|f''|/2)) = 6.10e-08
+F slightly below F_c (F = F_c*(1-1e-6)): Cmax-Cmin = -5.000e-06 -> no root at all
+window width t2-t1 vs relative margin (Cmax-Cmin)/Cmin: log-log slope = 0.5000 (theory 0.5)
+  -> d(width)/d(margin) ~ margin^(-1/2) -> condition number unbounded as margin -> 0
+
+==============================================================================
+PART E. Subtractive cancellation as ka -> ke
+==============================================================================
+  ka-ke = 1e-04: relative error naive = 1.78e-13, expm1 form = 2.02e-16
+  ka-ke = 1e-08: relative error naive = 3.37e-10, expm1 form = 2.02e-16
+  ka-ke = 1e-12: relative error naive = 2.15e-06, expm1 form = 1.00e-17
+  ka-ke = 1e-14: relative error naive = 2.49e-03, expm1 form = 1.00e-17
+
+==============================================================================
+PART F. Steady state under repeated dosing: feasible dosing interval
+==============================================================================
+Maintenance dose 320 mg / 70 kg; find tau_min (peak = Ctox) and tau_max (trough = Cmin)
+  Reference (fitted typical patient) tau in [ 6.789, 13.683] h  (Brent: 10 its, secant: 9 its)
+  Generic A: slower dissolution      tau in [ 6.121, 13.578] h  (Brent: 9 its, secant: 9 its)
+  Generic B: at the lower BE edge    tau in [ 5.417, 12.594] h  (Brent: 9 its, secant: 8 its)
+  Generic C: fast, high exposure     tau in [ 8.499, 14.689] h  (Brent: 10 its, secant: 9 its)
+  Product X: fails BE (Cmax < 80%)   tau in [ 5.323, 12.833] h  (Brent: 9 its, secant: 8 its)
+Reference at tau = 8.0 h: steady-state peak 17.61 mg/L at 1.54 h after dose, trough 11.09 mg/L
+
+Done. Figures in /Users/hanghang/MATH313_Project/figures

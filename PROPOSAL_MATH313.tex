@@ -1,0 +1,353 @@
+% =====================================================================
+%  MATH313 -- De xuat de tai du an (ban cap nhat 17/11/2026)
+%  Compile: pdfLaTeX (Overleaf mac dinh). Can thu muc figures/ chua
+%  fig4_bioequivalence_map.png (sinh ra boi pk_project.py).
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+% ---- Tieng Viet (pdfLaTeX) ----
+\usepackage[T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[vietnamese]{babel}
+
+% ---- Trang, bang, hinh ----
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{navy}{HTML}{1F3B5C}
+\definecolor{headbg}{HTML}{DCE6F1}
+\definecolor{boxbg}{HTML}{F2F6FA}
+\titleformat{\section}{\large\bfseries\color{navy}}{\thesection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\setlist{itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[C]{\small\color{gray}Trang \thepage}
+
+\newcommand{\rqbox}[1]{%
+  \begin{center}\colorbox{boxbg}{\parbox{0.94\textwidth}{\vspace{4pt}#1\vspace{4pt}}}\end{center}}
+
+\begin{document}
+
+% ------------------------------------------------------------------ Tieu de
+\begin{center}
+  {\LARGE\bfseries\color{navy} Đề xuất đề tài dự án MATH313}\\[6pt]
+  {\itshape Numerical Analysis of Therapeutic Dosing Windows:\\
+  How Different Can ``Bioequivalent'' Drugs Be?}\\[8pt]
+  {\small\color{gray} Nhóm: \underline{\hspace{5cm}} \qquad Ngày: 17/11/2026}
+\end{center}
+{\color{navy}\hrule height 0.8pt}
+\vspace{6pt}
+
+% ------------------------------------------------------------------ 1
+\section{Tóm tắt}
+Một thuốc generic được cấp phép khi chứng minh \textbf{tương đương sinh học}
+với thuốc gốc: tổng phơi nhiễm (AUC) và nồng độ đỉnh ($C_{\max}$) nằm trong
+80--125\%. Tiêu chuẩn này \emph{không} kiểm soát trực tiếp \textbf{thời điểm
+thuốc bắt đầu có tác dụng} và \textbf{thời điểm cần uống liều tiếp}. Hai thời
+điểm đó là nghiệm của một phương trình phi tuyến không có nghiệm dạng đóng.
+Nhóm đề xuất tính chúng bằng các phương pháp số, trên dữ liệu thật (trong đó có
+một nghiên cứu tương đương sinh học thực hiện tại Việt Nam), đồng thời đánh giá
+độ tin cậy của các phép tính.
+
+% ------------------------------------------------------------------ 2
+\section{Bối cảnh tại Việt Nam}
+\begin{enumerate}
+  \item \textbf{Một vụ việc thật.} Năm 2019, Bệnh viện Truyền máu Huyết học
+  TP.HCM chuyển bệnh nhi thalassemia từ thuốc gốc Exjade (Novartis) sang generic
+  trong nước Duritex (cùng hoạt chất deferasirox) sau đấu thầu. Nhiều phụ huynh
+  hoảng loạn, có người tự ngưng thuốc cho con. Bệnh viện giải thích quỹ bảo hiểm
+  y tế không thể chỉ chi trả thuốc gốc.
+  \item \textbf{Áp lực chi phí.} Khoảng 80\% thuốc dùng ở cơ sở y tế công là
+  generic. Giá trúng thầu của thuốc gốc có thể gấp khoảng 8 lần generic nhóm 1
+  cùng hoạt chất. Bảo hiểm xã hội Việt Nam ước tính thay thuốc gốc đã hết bằng
+  sáng chế bằng generic tiết kiệm khoảng 45\%, tức khoảng 350 tỷ đồng mỗi năm.
+  Theo Thông tư 40/2025/TT-BYT, generic dự thầu được chia 5 nhóm, trong đó nhóm 3
+  là thuốc có chứng minh tương đương sinh học.
+  \item \textbf{Pháp luật.} Luật Dược định nghĩa sinh khả dụng là
+  \emph{``tốc độ và mức độ hấp thu''} của dược chất. Trong mô hình toán,
+  \emph{tốc độ} ứng với hằng số $k_a$, còn \emph{mức độ} ứng với AUC. Thông tư
+  07/2022/TT-BYT áp dụng hướng dẫn tương đương sinh học của ASEAN (80--125\%,
+  siết còn 90--111.11\% với thuốc có khoảng điều trị hẹp). Chỉ 26 hoạt chất bắt
+  buộc phải chứng minh tương đương sinh học; ibuprofen và paracetamol không nằm
+  trong danh sách.
+  \item \textbf{Khe hở.} Hướng dẫn ASEAN ghi rõ \emph{``A statistical
+  evaluation of $t_{\max}$ is not required''}. Thời điểm đạt đỉnh, và do đó thời
+  điểm bắt đầu có tác dụng, gần như không bị kiểm soát. Đề tài nhắm đúng vào
+  khoảng trống này.
+  \item \textbf{Niềm tin và bằng chứng.} Trong một khảo sát dược sĩ tại Việt Nam,
+  chỉ 47.3\% đồng ý generic tương đương điều trị với thuốc gốc. Tại Bệnh viện
+  Quân y 103, khi bệnh nhân ghép thận đổi tacrolimus từ thuốc gốc sang generic mà
+  giữ nguyên liều, nồng độ đáy trung vị giảm từ 6.4 xuống 5.4 ng/mL
+  ($p = 0.0012$). Năm 2019, Cục Quản lý Dược thu hồi một thuốc ibuprofen 400 mg
+  sản xuất trong nước vì không đạt độ hòa tan, yếu tố quyết định tốc độ hấp thu.
+\end{enumerate}
+
+% ------------------------------------------------------------------ 3
+\section{Câu hỏi nghiên cứu}
+\rqbox{\textbf{Câu hỏi chính.} Khi hai thuốc được coi là tương đương sinh học
+(AUC và $C_{\max}$ trong 80--125\%), thời điểm bắt đầu có tác dụng $t_1$ và
+thời điểm cần uống liều tiếp $t_2$ có thể lệch nhau bao nhiêu? Và tính các
+thời điểm này từ dữ liệu thật bằng phương pháp số thì tin cậy đến mức nào?}
+
+{\small
+\begin{tabularx}{\textwidth}{L{0.9cm} Y L{3.9cm} L{3.4cm}}
+\toprule
+\rowcolor{headbg} & \textbf{Câu hỏi con} & \textbf{Phương pháp} & \textbf{Dữ liệu}\\
+\midrule
+RQ1 & Fit mô hình Bateman lên dữ liệu thật có đáng tin không? Bài toán bị
+ill-conditioned ở đâu ($k_a \approx k_e$, hai nghiệm flip-flop)? &
+Gauss--Newton, Levenberg--Marquardt (Ch.~4) & Diacerein: ARTREIL (VN) và
+artrodar\\
+RQ2 & Phương pháp nào tính $t_1$, $t_2$ nhanh và an toàn nhất? Tốc độ hội tụ đo
+được có khớp lý thuyết không? & Bisection, fixed-point, Newton, secant, Brent
+(Ch.~1) & Tham số từ RQ1\\
+RQ3 & $t_1$, $t_2$ nhạy thế nào với $k_a$, $F$ và sai số dữ liệu? Trong vùng
+80--125\% chúng lệch được bao nhiêu? Điều gì xảy ra khi đỉnh nồng độ vừa chạm
+ngưỡng (nghiệm kép)? & Condition number, độ nhạy của nghiệm, modified Newton
+(Mục 1.3--1.4) & Ibuprofen và diacerein\\
+RQ4 & Khi $k_a \approx k_e$ công thức mất bao nhiêu chữ số chính xác, và khắc
+phục thế nào? & Loss of significance, hàm \texttt{expm1} (Mục 0.4) &
+Diacerein\\
+\bottomrule
+\end{tabularx}
+}
+
+\smallskip
+\textbf{Phạm vi.} Đề tài trả lời quy định cho phép hai thuốc khác nhau đến mức
+nào về \emph{thời điểm} tác dụng, và kết quả tính toán tin cậy đến đâu. Đề tài
+\emph{không} kết luận generic nào tốt hơn hay thuốc Việt Nam có kém hơn không;
+đó là câu hỏi lâm sàng cần thử nghiệm trên bệnh nhân.
+
+% ------------------------------------------------------------------ 4
+\section{Giải thích thuật ngữ y sinh}
+{\small
+\begin{longtable}{L{3.7cm} L{7.6cm} L{4.3cm}}
+\toprule
+\rowcolor{headbg}\textbf{Thuật ngữ} & \textbf{Ý nghĩa} & \textbf{Vai trò trong mô hình toán}\\
+\midrule
+\endfirsthead
+\toprule
+\rowcolor{headbg}\textbf{Thuật ngữ} & \textbf{Ý nghĩa} & \textbf{Vai trò trong mô hình toán}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Pharmacokinetics (PK) & Dược động học: ngành nghiên cứu cách cơ thể hấp thu, phân bố và đào thải thuốc theo thời gian. & Hệ phương trình vi phân của mô hình\\
+Plasma concentration $C(t)$ & Nồng độ thuốc trong huyết tương tại thời điểm $t$. & Hàm số mà nhóm tìm các thời điểm cắt ngưỡng\\
+Oral dose $D$ & Liều uống: lượng thuốc nuốt vào (mg). & Hằng số của mô hình\\
+Absorption rate constant $k_a$ & Hằng số tốc độ hấp thu: thuốc đi từ ruột vào máu nhanh đến đâu (1/giờ). & Tham số; khác nhau giữa các sản phẩm\\
+Elimination rate constant $k_e$ & Hằng số tốc độ thải trừ: gan và thận loại thuốc khỏi máu nhanh đến đâu. Là tính chất của phân tử thuốc nên các sản phẩm cùng hoạt chất có cùng $k_e$. & Tham số\\
+Half-life $t_{1/2}$ & Thời gian bán thải: thời gian để nồng độ giảm còn một nửa; $t_{1/2} = \ln 2 / k_e$. & Đại lượng suy ra\\
+Bioavailability $F$ & Sinh khả dụng: tỉ lệ lượng thuốc nuốt vào thực sự đi vào máu (0 đến 1). Luật Dược định nghĩa là ``tốc độ và mức độ hấp thu''. & Tham số; khác nhau giữa các sản phẩm\\
+Volume of distribution $V$ & Thể tích phân bố: thể tích ``ảo'' nối lượng thuốc trong cơ thể với nồng độ trong máu (L). & Với thuốc uống chỉ ước lượng được $V/F$\\
+One-compartment model & Mô hình một ngăn: coi cơ thể là một bể chứa khuấy đều, nhận thuốc từ ruột và xả thuốc ra ngoài. & Cho hệ 2 phương trình vi phân tuyến tính\\
+Bateman function & Đường cong ``tăng rồi giảm'' là nghiệm của hệ trên (Harry Bateman, 1910). & Chính là $C(t)$\\
+Lag time $t_{\mathrm{lag}}$ & Thời gian trễ: khoảng thời gian trước khi thuốc bắt đầu được hấp thu (viên chưa rã, chưa tan). & Dịch đường cong sang phải\\
+$C_{\max}$, $T_{\max}$ & Nồng độ đỉnh và thời điểm đạt đỉnh. & Dùng để chọn khoảng chứa nghiệm\\
+AUC (Area Under the Curve) & Diện tích dưới đường cong nồng độ -- thời gian, đo tổng mức phơi nhiễm thuốc. & Tích phân của $C(t)$\\
+Minimum effective concentration $C_{\min}$ & Nồng độ hiệu quả tối thiểu: trên mức này thuốc mới có tác dụng. Với ibuprofen, cảm nhận giảm đau xuất hiện ở khoảng 8.4 $\mu$g/mL. & Ngưỡng trong $f(t) = C(t) - C_{\min}$\\
+Therapeutic window & Cửa sổ điều trị: dải nồng độ đủ hiệu quả nhưng chưa gây độc. & Vùng cần giữ đường cong ở bên trong\\
+Onset time $t_1$ & Thời điểm thuốc bắt đầu có tác dụng: $C(t)$ lần đầu vượt lên $C_{\min}$. & Nghiệm thứ nhất\\
+Redosing time $t_2$ & Thời điểm cần uống liều tiếp: $C(t)$ giảm trở lại dưới $C_{\min}$. & Nghiệm thứ hai\\
+Brand-name (innovator) drug & Thuốc biệt dược gốc: thuốc đầu tiên được cấp phép dựa trên đầy đủ dữ liệu chất lượng, an toàn, hiệu quả (Luật Dược). & Bộ tham số tham chiếu\\
+Generic drug & Thuốc generic: cùng dược chất, hàm lượng, dạng bào chế với biệt dược gốc và thường dùng thay thế nó (Luật Dược). & Bộ tham số so sánh\\
+Test / Reference product & Thuốc thử / thuốc đối chứng: vai trò trong một nghiên cứu tương đương sinh học. Thường test là generic, reference là thuốc gốc. & Hai bộ tham số được so sánh\\
+Excipients & Tá dược: thành phần không có hoạt tính (chất kết dính, lớp bao, chất rã\dots). & Nguyên nhân làm $k_a$ và $F$ khác nhau\\
+Dissolution & Độ hòa tan: tốc độ viên thuốc tan ra trong dịch tiêu hóa, quyết định tốc độ hấp thu. & Ảnh hưởng trực tiếp tới $k_a$ và $t_{\mathrm{lag}}$\\
+Bioequivalence (BE) & Tương đương sinh học: khoảng tin cậy 90\% của tỉ số test/reference về AUC và $C_{\max}$ nằm trong 80--125\%. & Xác định miền $(F, k_a)$ được khảo sát\\
+Narrow therapeutic index (NTI) drug & Thuốc có chỉ số điều trị hẹp: ngưỡng hiệu quả và ngưỡng độc rất gần nhau (ví dụ tacrolimus, warfarin). Tiêu chuẩn BE siết còn 90--111.11\%. & Lý do một độ lệch nhỏ của nghiệm cũng đáng kể\\
+Trough level & Nồng độ đáy: nồng độ thấp nhất ngay trước liều kế tiếp. & Dùng trong theo dõi thuốc NTI\\
+Flip-flop kinetics & Hằng số hấp thu và thải trừ đổi vai cho nhau mà vẫn cho cùng một đường cong. & Bài toán bình phương tối thiểu có hai nghiệm tối ưu\\
+\end{longtable}
+}
+
+% ------------------------------------------------------------------ 5
+\section{Bài toán toán học}
+\textbf{Mô hình} (one-compartment model, có thời gian trễ $t_{\mathrm{lag}}$).
+Gọi $X_g(t)$ là lượng thuốc trong ruột và $X_b(t)$ là lượng thuốc trong máu:
+\begin{equation}
+  \frac{dX_g}{dt} = -k_a X_g, \qquad
+  \frac{dX_b}{dt} = k_a X_g - k_e X_b .
+\end{equation}
+
+\textbf{Nghiệm} (Bateman function), với $s = t - t_{\mathrm{lag}} \ge 0$ và
+$k_a \neq k_e$:
+\begin{equation}
+  C(t) = \frac{D}{V/F}\cdot\frac{k_a}{k_a - k_e}\left(e^{-k_e s} - e^{-k_a s}\right).
+\end{equation}
+Khi $k_a \to k_e = k$, giới hạn là $C(t) = \dfrac{D}{V/F}\, k\, s\, e^{-k s}$.
+Gần giới hạn này công thức trên bị mất chữ số có nghĩa, nên nhóm dùng dạng
+tương đương ổn định
+\begin{equation}
+  e^{-k_e s} - e^{-k_a s} = -\,e^{-k_e s}\,\operatorname{expm1}\!\big(-(k_a - k_e)s\big).
+\end{equation}
+
+\textbf{Phương trình cần giải:}
+\begin{equation}
+  f(t) = C(t) - C_{\min} = 0.
+\end{equation}
+$C(t)$ tăng ngặt đến $T_{\max}$ rồi giảm ngặt về $0$. Nếu $C_{\max} > C_{\min}$
+thì có đúng hai nghiệm $t_1 < T_{\max} < t_2$; nếu $C_{\max} = C_{\min}$ thì có
+một nghiệm kép; nếu $C_{\max} < C_{\min}$ thì vô nghiệm. Không nghiệm nào có
+công thức đóng.
+
+% ------------------------------------------------------------------ 6
+\section{Dữ liệu}
+{\small
+\begin{tabularx}{\textwidth}{L{3.6cm} Y L{4.6cm}}
+\toprule
+\rowcolor{headbg}\textbf{Nguồn} & \textbf{Nội dung} & \textbf{Vai trò}\\
+\midrule
+Nguyen et al. (2017), Viện Kiểm nghiệm thuốc TP.HCM & Diacerein 50 mg: ARTREIL (Davipharm, Việt Nam) so với artrodar; 14 người. Bảng nồng độ trung bình tại 14 mốc thời gian cho cả hai sản phẩm. & Dữ liệu chính: fit mô hình (RQ1, RQ4)\\
+Bramlage \& Goldis (2008), BMC Pharmacology & Ibuprofen 400 mg: Eudorlin extra so với Nurofen forte và Migr\"anin; 60 người. Bảng AUC, $C_{\max}$, $t_{\max}$, $t_{1/2}$. & Câu chuyện thời điểm giảm đau (RQ3)\\
+Bộ dữ liệu \texttt{Theoph} (R) & Theophylline, 12 bệnh nhân, 11 mẫu mỗi người. & Kiểm chứng phương pháp (RQ2); không đưa lên poster\\
+\bottomrule
+\end{tabularx}
+}
+
+% ------------------------------------------------------------------ 7
+\section{Phương pháp số và liên hệ với môn học}
+{\small
+\begin{tabularx}{\textwidth}{L{3.9cm} Y L{2.4cm}}
+\toprule
+\rowcolor{headbg}\textbf{Nhiệm vụ} & \textbf{Phương pháp} & \textbf{Sauer}\\
+\midrule
+Ước lượng $k_a$, $k_e$, $V/F$, $t_{\mathrm{lag}}$ & Linear least squares bằng QR cho điểm xuất phát; Gauss--Newton; Levenberg--Marquardt & Mục 4.1, 4.3, 4.5\\
+Suy $k_a$ từ $t_{\max}$ & Giải $\ln(k_a/k_e)/(k_a - k_e) = t_{\max}$ & Chương 1\\
+Tìm $t_1$, $t_2$ & Bisection, fixed-point iteration, Newton (và modified Newton), secant, Brent & Mục 1.1--1.5\\
+Kiểm chứng hội tụ & Tốc độ tuyến tính $S$; Newton bậc 2 (Thm 1.11); tuyến tính tại nghiệm kép (Thm 1.12); modified Newton (Thm 1.13) & Mục 1.2, 1.4\\
+Độ tin cậy & Forward/backward error; $\dfrac{dt^*}{dp} = -\dfrac{\partial C/\partial p}{C'(t^*)}$; condition number & Mục 1.3\\
+Số học dấu phẩy động & Loss of significance khi $k_a \approx k_e$, khắc phục bằng \texttt{expm1} & Mục 0.4\\
+\bottomrule
+\end{tabularx}
+}
+
+\smallskip
+Tất cả các phương pháp đều do nhóm tự cài đặt; SciPy chỉ dùng để đối chiếu.
+
+% ------------------------------------------------------------------ 8
+\section{Kết quả sơ bộ}\label{sec:results}
+\begin{itemize}
+  \item \textbf{Diacerein (dữ liệu Việt Nam).} Fit mô hình có thời gian trễ cho
+  cả hai sản phẩm hội tụ về $k_a \approx k_e$ (0.358 và 0.357 h$^{-1}$ với
+  ARTREIL; 0.399 và 0.398 h$^{-1}$ với artrodar). Dữ liệu thật rơi đúng vào
+  trường hợp suy biến của RQ4: công thức trực tiếp mất chữ số có nghĩa và phải
+  dùng dạng \texttt{expm1}. Sai số trung bình của fit khoảng 0.33--0.41
+  $\mu$g/mL so với đỉnh khoảng 4 $\mu$g/mL, cho thấy giới hạn của mô hình một ngăn.
+  \item \textbf{Ibuprofen.} Suy $k_a$ từ $t_{\max}$ bằng phép tìm nghiệm:
+  Eudorlin extra có $k_a \approx 2.0$--$2.1$ h$^{-1}$, gấp đôi Nurofen forte và
+  Migr\"anin ($\approx 1.0$ h$^{-1}$). Với ngưỡng giảm đau 8.4 $\mu$g/mL, thời
+  điểm bắt đầu tác dụng là khoảng 9 phút so với khoảng 20 phút, dù ba sản phẩm
+  được kết luận là tương đương sinh học. Lưu ý: các chỉ số tóm tắt trong bài báo
+  không hoàn toàn nhất quán với mô hình (mô hình cho $C_{\max}$ thấp hơn số công
+  bố khoảng 17--20\%); nhóm sẽ thảo luận điểm này.
+  \item \textbf{Kiểm chứng phương pháp (\texttt{Theoph}).} Để đạt sai số
+  $10^{-12}$: Newton cần 4--5 vòng lặp, secant/Brent 7--8, bisection 37--43.
+  Hằng số hội tụ của Newton đo được 0.0400 so với lý thuyết 0.03999. Tại nghiệm
+  kép, Newton chỉ hội tụ tuyến tính với tỉ số $1/2$; modified Newton khôi phục
+  hội tụ bậc 2.
+\end{itemize}
+
+\begin{figure}[h!]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig4_bioequivalence_map.png}
+  \caption{Mô phỏng trên dữ liệu \texttt{Theoph}: độ lệch của $t_1$ (trái) và
+  $t_2$ (phải), tính bằng phút, theo tỉ số $F$ và tỉ số $k_a$ giữa sản phẩm so
+  sánh và sản phẩm tham chiếu. Đường liền: vùng 80--125\%; đường đứt: vùng
+  90--111\% cho thuốc NTI. Hình này sẽ được làm lại cho ibuprofen và diacerein.}
+\end{figure}
+
+% ------------------------------------------------------------------ 9
+\section{Phạm vi, sản phẩm và tiến độ}
+\begin{itemize}
+  \item \textbf{Phần cốt lõi:} RQ1--RQ3.
+  \item \textbf{Phần mở rộng:} RQ4 và mô phỏng uống nhiều liều.
+  \item \textbf{Sản phẩm nộp:} poster khổ dọc $80 \times 120$ cm và code Python
+  kèm hướng dẫn chạy. Báo cáo ngắn là tùy chọn.
+\end{itemize}
+
+\begin{center}
+\small
+\begin{tabular}{L{2.5cm} L{10cm}}
+\toprule
+\rowcolor{headbg}\textbf{Thời gian} & \textbf{Mốc công việc}\\
+\midrule
+17/11 & Thầy duyệt đề tài, thống nhất phạm vi\\
+24/11 & Nhập dữ liệu diacerein và ibuprofen; chốt code\\
+01/12 & Hoàn thiện hình; bản nháp poster\\
+10/12 & Nộp poster và code\\
+14/12 & Nộp bản poster cuối để được in miễn phí\\
+18/12 & Trình bày poster\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ------------------------------------------------------------------ 10
+\section{Câu hỏi xin ý kiến thầy}
+\begin{enumerate}
+  \item Dùng hai thuốc khác nhau (diacerein cho phần fit mô hình, ibuprofen cho
+  phần thời điểm tác dụng) có ổn không, hay nhóm nên tập trung vào một thuốc?
+  \item Phần khảo sát toàn bộ vùng 80--125\% dùng các sản phẩm \emph{giả định}
+  (thay đổi $F$, $k_a$ quanh sản phẩm tham chiếu). Cách làm này có được chấp
+  nhận không?
+  \item Hạn nộp poster và code là 10/12 hay 14/12? Hướng dẫn dự án ghi cả hai mốc.
+\end{enumerate}
+
+% ------------------------------------------------------------------ 11
+\section{Tài liệu tham khảo chính}
+{\small
+\begin{itemize}[label={},leftmargin=1.2em,itemindent=-1.2em]
+  \item Sauer, T. (2018). \emph{Numerical analysis} (3rd ed.). Pearson.
+  \item Nguyen, G.~T.~H., Le, N.~T.~A., Tran, H.~T.~T., \& Nguyen, V.~N. (2017).
+  Bioequivalence study of diacerein 50 mg capsules in healthy Vietnamese
+  volunteers. \emph{Mahidol University Journal of Pharmaceutical Sciences,
+  44}(1), 32--39.
+  \item Bramlage, P., \& Goldis, A. (2008). Bioequivalence study of three
+  ibuprofen formulations after single dose administration in healthy
+  volunteers. \emph{BMC Pharmacology, 8}, 18.
+  \item Mehlisch, D.~R., \& Sykes, J. (2013). Ibuprofen blood plasma levels and
+  onset of analgesia. \emph{International Journal of Clinical Practice,
+  67}(Suppl. 178), 3--8.
+  \item Nguyễn Hữu Duy và cộng sự (2023). Đánh giá ảnh hưởng của việc chuyển đổi
+  giữa biệt dược gốc và generic tới nồng độ đáy tacrolimus trên bệnh nhân ghép
+  thận tại Bệnh viện Quân y 103. \emph{Tạp chí Y Dược lâm sàng 108}.
+  DOI: 10.52389/ydls.v18idbv.1956.
+  \item Quốc hội (2016). \emph{Luật Dược số 105/2016/QH13} (văn bản hợp nhất
+  2026).
+  \item Bộ Y tế (2022). \emph{Thông tư 07/2022/TT-BYT quy định thuốc phải thử
+  tương đương sinh học}.
+  \item Bộ Y tế (2025). \emph{Thông tư 40/2025/TT-BYT quy định về đấu thầu thuốc
+  tại cơ sở y tế công lập}.
+  \item ASEAN (2015). \emph{ASEAN Guideline for the Conduct of Bioequivalence
+  Studies}.
+  \item Boeckmann, A.~J., Sheiner, L.~B., \& Beal, S.~L. (1994). \emph{NONMEM
+  users guide: Part V}. University of California, San Francisco.
+  \item Dân trí (04/04/2019). Bệnh nhân bất ngờ bị đổi thuốc, nhiều thân nhân
+  sốc. \url{https://dantri.com.vn/suc-khoe/benh-nhan-bat-ngo-bi-doi-thuoc-nhieu-than-nhan-soc-20190403223143587.htm}
+  \item Đại biểu Nhân dân (05/11/2025). Phát triển thuốc generic chất lượng cao
+  để giảm chi phí điều trị.
+  \url{https://daibieunhandan.vn/phat-trien-thuoc-generic-chat-luong-cao-de-giam-chi-phi-dieu-tri-10394519.html}
+  \item Khảo sát dược sĩ về thay thế thuốc generic tại Việt Nam.
+  \url{https://www.redalyc.org/journal/4960/496055772001/html}
+\end{itemize}
+}
+
+\end{document}
