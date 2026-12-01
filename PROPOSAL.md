@@ -8,8 +8,11 @@
 We propose to compute **when an oral drug starts working and when the next dose is due**, and to study how reliable those computations are. Both times are roots of a nonlinear equation with no closed-form solution.
 
 - **Question.** How do five root-finding methods (Sauer Ch. 1) perform on this problem? And how sensitive are the onset and redosing times to the small formulation differences that regulators allow between a brand-name drug and its generics?
-- **Real data.** We use the classic `Theoph` dataset: blood levels of the asthma drug theophylline in 12 patients, 11 samples each over 25 h. We fit the model with nonlinear least squares (Sauer Ch. 4), so the parameters come from real measurements, not invented values.
-- **Status.** A working Python prototype (about 600 lines) already produces all results below.
+- **Real data.**
+  - *Core:* the classic `Theoph` dataset, with blood levels of the asthma drug theophylline in 12 patients, 11 samples each over 25 h. We fit the model with nonlinear least squares (Sauer Ch. 4), so the parameters come from real measurements, not invented values.
+  - *Vietnamese case:* published mean concentration curves of a Vietnamese generic (ARTREIL, Davipharm) and its reference (artrodar) from a bioequivalence (BE) study in Vietnamese volunteers (Section 4).
+- **Vietnamese context.** About 80% of drugs used in Vietnamese public facilities are generics, and hospitals switch products after each tender. Vietnamese law (Circular 07/2022/TT-BYT, following the ASEAN BE guideline) checks AUC and C_max, but states that *t_max needs no statistical evaluation*. So nobody checks when a generic starts working. This is the gap we study (Section 3).
+- **Status.** A working Python prototype (about 600 lines) already produces Parts A–F. Part G (Vietnamese data) has a preliminary fit.
 
 ## 2. Medical background in plain words
 1. A tablet dissolves in the stomach and gut. The drug passes into the blood, and the liver and kidneys slowly remove it.
@@ -19,7 +22,45 @@ We propose to compute **when an oral drug starts working and when the next dose 
 5. Regulators approve a generic if its **total exposure (AUC)** and **peak level (C_max)** are within 80–125% of the brand. Nobody checks directly *when* the drug starts working or *when* it wears off. Those are the two numbers we compute.
 6. This matters most for **narrow-therapeutic-index drugs**, where the effective and toxic levels are close. Theophylline is a standard example.
 
-## 3. Glossary of biomedical terms
+## 3. Why this matters in Vietnam
+1. **A real switch (2019).** After a tender, the HCMC Blood Transfusion and Hematology Hospital moved children with thalassemia from **Exjade** (Novartis, the originator) to **Duritex** (a domestic generic with the same active ingredient, deferasirox).
+   - Parents panicked, and some stopped the drug.
+   - The hospital explained that health-insurance funds do not cover originator-only treatment.
+   - HCMC Social Security stated that hospitals may use at most 30% originator drugs.
+2. **Money.**
+   - About 80% of drugs in public facilities are generics (Drug Administration of Vietnam).
+   - Originator tender prices can reach about 8× a Group 1 generic.
+   - Vietnam Social Security (2025) estimated that switching off-patent originators to generics saves about 45%, roughly 350 billion VND per year.
+   - In tenders, generics are split into 5 groups. **Group 3 means "proven bioequivalent"**, and the lowest price wins within each group (Circular 40/2025/TT-BYT).
+3. **What the rules check.**
+   - The Pharmacy Law defines bioavailability as the *rate and extent* of absorption. In our model, **rate ↔ k_a** and **extent ↔ F (AUC)**.
+   - Circular 07/2022/TT-BYT applies the ASEAN BE guideline: 90% CIs of AUC and C_max within 80–125%, tightened to 90–111.11% for narrow-therapeutic-index (NTI) drugs.
+   - **The gap:** the ASEAN guideline says *"A statistical evaluation of tmax is not required."*
+   - Only 26 active ingredients currently require BE. From 01/11/2028, generics on the required list must declare proven BE to stay on the market (2026 amendment).
+4. **Trust and clinical evidence.**
+   - In a survey of Vietnamese pharmacists, only 47.3% agreed that generics are therapeutically equivalent, and 60.2% opposed substituting NTI drugs.
+   - At Military Hospital 103 (241 kidney-transplant patients), switching tacrolimus from originator to generic at the same dose lowered trough levels from 6.4 to 5.4 ng/mL (p = 0.0012). Patients were also less likely to stay in the target range (OR = 0.35). This is exactly the trough condition of our Part F.
+   - Dissolution controls absorption rate. The Drug Administration recalled Ibucine 400 mg (2019) and a meloxicam product (2023) for failed dissolution.
+5. **We do not use** the VN Pharma / H-Capita case. Those were counterfeit drugs, not generics.
+
+*All claims in this section are being checked against the original sources (README §7). Sources are listed in Section 11.*
+
+## 4. Data
+| | `Theoph` (core) | Diacerein, Vietnam (Part G) |
+|---|---|---|
+| Drug | Theophylline, oral, NTI drug | Diacerein 50 mg capsules (measured as its metabolite rhein) |
+| Products | One product (no generic arm) | Test **ARTREIL** (Davipharm, VN) vs reference **artrodar** |
+| Subjects | 12 adults, about 4 mg/kg | 14 healthy Vietnamese volunteers, 2-period crossover |
+| Data level | **Individual**: 11 samples per person, 0–25 h | **Mean ± SD** at 15 time points, 0–24 h (Table 3 of the paper) |
+| Source | Boeckmann, Sheiner & Beal (1994); R `datasets::Theoph` | Nguyen et al. (2017), *Mahidol Univ. J. Pharm. Sci.* 44(1) |
+| Thresholds | C_min = 5, C_tox = 20 mg/L (published) | None published, and the effect builds over weeks |
+| Used for | A–F: fitting, t₁/t₂, sensitivity, dosing design | G: fitting and numerical degeneracy only (no t₁/t₂) |
+| File | `data/theoph.csv` | `data/diacerein_vn.csv` |
+
+- **Generics in Parts C and F remain hypothetical:** the reference with F and k_a scaled within 80–125%. Individual-level data for Vietnamese generics are not public, because BE dossiers go to the regulator and papers report only summaries.
+- **Optional Part H** would replace the hypothetical scaling with a *real* T/R ratio pair (from the diacerein study, or from metformin/amoxicillin studies listed in README §3.3).
+
+## 5. Glossary of biomedical terms
 
 | Term | Vietnamese | Plain meaning | Role in our math |
 |---|---|---|---|
@@ -49,8 +90,10 @@ We propose to compute **when an oral drug starts working and when the next dose 
 | Dosing interval τ | Khoảng cách giữa các liều | Hours between doses (e.g. every 8 h or 12 h) | Unknown in the dosing-design root problem |
 | Peak / trough | Nồng độ đỉnh / đáy | Highest and lowest level in one dosing cycle at steady state | Must stay below C_tox / above C_min |
 | Flip-flop kinetics | Động học "lật" (flip-flop) | Absorption and elimination rates can swap roles and give the same curve | Two global minimisers of the least-squares fit |
+| Absorption lag time t_lag | Thời gian tiềm tàng hấp thu | Delay before any drug appears in the blood (capsule must open first) | Shifts the Bateman curve: C(t − t_lag); used in Part G |
+| Metabolite | Chất chuyển hóa | Substance the body converts the drug into; sometimes the active form (rhein for diacerein) | What is actually measured in the Vietnamese dataset |
 
-## 4. The mathematical problem
+## 6. The mathematical problem
 - Model: dX_g/dt = −k_a X_g and dX_b/dt = k_a X_g − k_e X_b.
 - Solution (Bateman function): **C(t) = (D/(V/F)) · k_a/(k_a − k_e) · (e^(−k_e t) − e^(−k_a t))**
 - Equation to solve: **f(t) = C(t) − C_min = 0**.
@@ -60,7 +103,7 @@ We propose to compute **when an oral drug starts working and when the next dose 
   - otherwise there is no root.
 - Neither root has a closed form.
 
-## 5. Numerical methods and link to the course
+## 7. Numerical methods and link to the course
 | Task | Methods | Sauer |
 |---|---|---|
 | Fit k_a, k_e, V/F to patient data | Linear LS with QR for a starting guess; Gauss–Newton; Levenberg–Marquardt | 4.1, 4.3, 4.5 |
@@ -71,7 +114,7 @@ We propose to compute **when an oral drug starts working and when the next dose 
 
 All methods are implemented by us. SciPy is used only to cross-check.
 
-## 6. Experiments and preliminary results
+## 8. Experiments and preliminary results
 | | Experiment | Preliminary result |
 |---|---|---|
 | A | Fit the model to the 12 patients | k_a = 1.49 h⁻¹, k_e = 0.080 h⁻¹ (half-life 8.7 h), V/F = 0.48 L/kg. Gauss–Newton fails from a poor start; Levenberg–Marquardt converges. The fit has two equally good solutions (flip-flop). |
@@ -80,30 +123,62 @@ All methods are implemented by us. SciPy is used only to cross-check.
 | D | Double root (peak just touches C_min) | Newton slows to ratio 1/2; modified Newton recovers. Accuracy is capped near √ε_mach. A 10⁻⁶ change in F makes the root vanish. |
 | E | Cancellation when k_a ≈ k_e | Naive formula error grows to 10⁻³ at k_a − k_e = 10⁻¹⁴; the `expm1` form stays at machine precision. |
 | F | Repeated dosing: choose τ | Feasible interval for the reference is 6.8–13.7 h. A bioequivalent fast generic taken every 8 h gives a 20.9 mg/L peak, above the toxic level. |
+| G | **Vietnamese data:** fit ARTREIL and artrodar mean curves | Least squares collapses to **k_a ≈ k_e** for both products (\|k_a − k_e\| ≈ 10⁻⁶), the degenerate case of Part E, so the `expm1` form is required. The fitted k_e (0.30–0.33 h⁻¹) is about 2.5× the terminal-phase k_e (0.13 h⁻¹). The collapse therefore signals model misspecification (lag, flat averaged peak). Adding t_lag ≈ 0.7 h lowers RMSE from 0.45–0.51 to 0.30–0.36 µg/mL. Published T_max is 3.11 h (generic) vs 2.57 h (reference) although C_max and AUC are equivalent. |
+| H | *(stretch)* Calibrated generic | From real T/R ratios, solve for F (AUC) and k_a (C_max(k_a) = target, a root-finding problem). Check the predicted T_max ratio against the published one. Then compute t₁, t₂ on the Theoph reference. |
 
-## 7. Scope, deliverables and timeline
+## 9. Scope, deliverables, team and timeline
 - **Core (must have):** Parts B, C, D. This is root-finding and conditioning (Ch. 1).
-- **Extensions (already prototyped):** A (nonlinear least squares, Ch. 4), E (Ch. 0), F (dosing design).
+- **Extensions (done):** A (nonlinear least squares, Ch. 4), E (Ch. 0), F (dosing design).
+- **New (in progress):** G (Vietnamese data) and the Vietnamese-context block on the poster.
+- **Stretch:** H, only if it is finished by 5 Dec.
+- **Out of scope:** a new core drug, population PK, a two-compartment model, a full statistical BE test.
 - **Deliverables:** an 80 × 120 cm portrait poster, plus Python code with run instructions. A short report is optional.
+
+**Team roles.** Every member can present every part. The owner handles deeper questions.
+
+| Member | Responsibility | Q&A owner |
+|---|---|---|
+| M1: Code and figures | Part G (+H), print-ready vector figures, repo clean-up, code freeze 4 Dec | A, E, G |
+| M2: Poster | Template, layout, Vietnamese-context block, readability check, submission | B, D |
+| M3: Content and sources | Verify Section 3 sources, contact the instructor, poster text, references, talk script | C, F, Vietnam context |
 
 | Date | Milestone |
 |---|---|
 | 17 Nov | Topic approved; scope agreed |
-| 24 Nov | Code frozen; all figures final |
-| 1 Dec | Poster draft; internal review |
+| 24 Nov | Parts A–F code and figures done |
+| 1 Dec | Vietnamese data and context added; roles reassigned |
+| 4 Dec | Code freeze v2 (Part G, print figures) |
+| 5 Dec | Poster v1 |
+| 6–8 Dec | Internal review, poster v2 |
 | 10 Dec | Poster and code submitted |
 | 14 Dec | Final digital poster for free printing |
 | 18 Dec | Poster presentation |
 
-## 8. Questions for the instructor
-1. Is the scope right? Should we keep all six parts, or focus on B–D plus one extension?
-2. Is it acceptable that the generic formulations are *hypothetical* (reference parameters scaled within the legal 80–125% limits), since real generic PK data per product is not public?
-3. Which deadline applies to the poster and code: 10 Dec or 14 Dec? The project sheet lists both.
+## 10. Questions for the instructor
+1. Is the scope right? We keep B–D as the core, A/E/F as small boxes, and add G (Vietnamese data) plus a Vietnamese-context block. Is that too much for one poster?
+2. Is it acceptable that the generics in Parts C and F are *hypothetical* (reference parameters scaled within 80–125%)? Real per-product generic data are not public in Vietnam.
+3. Is it acceptable to combine two drugs: theophylline for the root-finding questions (it has published thresholds) and diacerein only as a Vietnamese fitting case (it has no onset threshold)?
+4. Which deadline applies to the poster and code: 10 Dec or 14 Dec? The project sheet lists both.
 
-## 9. Key references
+## 11. Key references
 - Sauer, T. (2018). *Numerical analysis* (3rd ed.). Pearson.
 - Boeckmann, A. J., Sheiner, L. B., & Beal, S. L. (1994). *NONMEM users guide: Part V*. University of California, San Francisco. (`Theoph` data, R package `datasets`.)
 - Bateman, H. (1910). The solution of a system of differential equations occurring in the theory of radioactive transformations. *Proceedings of the Cambridge Philosophical Society, 15*, 423–427.
 - Dost, F. H. (1953). *Der Blutspiegel*. Thieme.
 - Davit, B. M., et al. (2009). Comparing generic and innovator drugs: A review of 12 years of bioequivalence data from the United States Food and Drug Administration. *Annals of Pharmacotherapy, 43*(10), 1583–1597.
 - European Medicines Agency (2010). *Guideline on the investigation of bioequivalence* (CPMP/EWP/QWP/1401/98 Rev. 1).
+- Nguyen, G. T. H., et al. (2017). Bioequivalence study of diacerein 50 mg capsules in healthy Vietnamese volunteers. *Mahidol University Journal of Pharmaceutical Sciences, 44*(1). https://pharmacy.mahidol.ac.th/journal/_files/2017-44-1_3.pdf
+- ASEAN (2015). *ASEAN guideline for the conduct of bioequivalence studies.* https://nmrr.gov.my/documents/1891f844-265f-432e-909b-a5cf1a6b687b/download
+- Bộ Y tế (2022). *Thông tư 07/2022/TT-BYT* quy định thuốc phải thử tương đương sinh học. https://caselaw.vn/van-ban-phap-luat/413131-thong-tu-so-07-2022-tt-byt-ngay-05-09-2022-cua-bo-truong-bo-y-te-quy-dinh-thuoc-phai-thu-tuong-duong-sinh-hoc-va-cac-yeu-cau-doi-voi-ho-so-bao-cao-so-lieu-nghien-cuu-tuong-duong-sinh-hoc-trong-dang-ky-luu-hanh-thuoc-tai-viet-nam
+- Bộ Y tế (2025). *Thông tư 40/2025/TT-BYT* về đấu thầu thuốc. https://vnras.com/wp-content/uploads/2025/10/40-2025-TT-BYT.pdf
+- Bộ Y tế (2026). Thông tư sửa đổi (BE disclosure from 01/11/2028). https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/11/44-byt.signed.pdf
+- Luật Dược (văn bản hợp nhất 2026). https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/3/76-vbhn-vpqh.pdf
+- Dân trí (2019). Bệnh nhân bất ngờ bị đổi thuốc (Exjade → Duritex). https://dantri.com.vn/suc-khoe/benh-nhan-bat-ngo-bi-doi-thuoc-nhieu-than-nhan-soc-20190403223143587.htm
+- Thanh Niên (2019). Bệnh nhân phản ứng vì bệnh viện đổi thuốc. https://thanhnien.vn/benh-nhan-phan-ung-vi-benh-vien-doi-thuoc-post842130.html
+- Đại biểu Nhân dân (2025). Phát triển thuốc generic chất lượng cao để giảm chi phí điều trị. https://daibieunhandan.vn/phat-trien-thuoc-generic-chat-luong-cao-de-giam-chi-phi-dieu-tri-10394519.html
+- Đại biểu Nhân dân (2025). Chính sách thông thoáng để phát triển thuốc generic. https://daibieunhandan.vn/chinh-sach-thong-thoang-de-phat-trien-thuoc-generic-10394502.html
+- VietNamNet. Có thuốc biệt dược đắt gấp 8 lần thuốc nhóm 1. https://vietnamnet.vn/co-thuoc-biet-duoc-dat-gap-8-lan-thuoc-nhom-1-369651.html
+- Pharmacist survey on generic substitution in Vietnam. https://www.redalyc.org/journal/4960/496055772001/html
+- Tacrolimus originator-to-generic switch, Military Hospital 103. *Tạp chí Y Dược lâm sàng 108.* https://tcydls108.benhvien108.vn/index.php/YDLS/article/download/1956/1708/
+- Phan Quỳnh Lan (2010). PhD thesis (Glucofine vs Glucophage), Hanoi University of Pharmacy. https://dulieu.itrithuc.vn:443/media/dataset/2020_08/la10.0784.3.pdf
+- Vũ Xuân Hải et al. (2026). BE of Augclamox vs Augmentin. *Tạp chí Nghiên cứu Y học.* https://tapchinghiencuuyhoc.vn/index.php/tcncyh/article/download/4746/3405/73206
