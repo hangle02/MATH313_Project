@@ -71,8 +71,8 @@ def header(title):
 # --------------------------------------------------------------------------
 # Clinical constants (theophylline)
 # --------------------------------------------------------------------------
-C_MIN = 5.0     # mg/L, lower end of the 5-15 mg/L target range
-C_TOX = 20.0    # mg/L, toxicity becomes common above ~20 mg/L
+C_MIN = 5.0     # mg/L, bronchodilation begins (5-20 mg/L range; Hospira 2008 FDA label)
+C_TOX = 20.0    # mg/L, adverse reactions increase above 20 mg/L (same label)
 DOSE_MG = 320.0
 WEIGHT = 70.0   # kg, reference patient
 D_REF = DOSE_MG / WEIGHT  # mg/kg
@@ -937,9 +937,31 @@ kr_H = kr_for_cmax_ratio(CM_H / F_H)
 t1H, t2H = roots_for(F_H, kr_H)
 tmax_ratio_pred = tmax(KA * kr_H, KE) / T_REF
 say(f"F = {F_H:.4f}, solve Cmax ratio = {CM_H:.4f}: ka ratio = {kr_H:.4f} (ka = {KA*kr_H:.4f} /h)")
-say(f"predicted Tmax ratio = {tmax_ratio_pred:.3f}  vs published arithmetic-mean Tmax ratio 3.11/2.57 = {3.11/2.57:.3f}")
-say(f"onset t1 = {t1H*60:.1f} min ({(t1H-T1)*60:+.1f} min vs reference), "
+say(f"theophylline generic with these ratios: Tmax ratio {tmax_ratio_pred:.3f}, "
+    f"onset t1 = {t1H*60:.1f} min ({(t1H-T1)*60:+.1f} min vs reference), "
     f"redosing t2 = {t2H:.3f} h ({(t2H-T2)*60:+.1f} min vs reference)")
+# The Tmax ratio implied by (AUC, Cmax) ratios depends on r0 = ka0/ke of the
+# reference.  Using diacerein's OWN reference fits (Part G), what Tmax ratio do
+# the published AUC/Cmax ratios imply?  (Not a validation: a consistency check.)
+def g_fn(r):
+    return 1.0 if abs(r - 1) < 1e-12 else math.log(r) / (r - 1)
+
+
+def implied_tmax_ratio(ka0, ke0):
+    r0, target = ka0 / ke0, CM_H / F_H
+    u, _, _, _ = rf.brent(lambda u: math.exp(g_fn(r0) - g_fn(math.exp(u) * r0)) - target, -20.0, 20.0, tol=1e-13)
+    k = math.exp(u)
+    return k, tmax_stable(k * ka0, ke0) / tmax_stable(ka0, ke0)
+
+
+ref_fit = fitsG["artrodar (ref)"]
+for lab, (ka0, ke0) in [("artrodar, Bateman fit (ka = ke)", ref_fit["th"][:2]),
+                        ("artrodar, lag-model fit", ref_fit["thl"][:2])]:
+    kH, trH = implied_tmax_ratio(ka0, ke0)
+    say(f"diacerein reference = {lab}: ka ratio {kH:.4f}, implied Tmax ratio {trH:.3f}")
+say(f"published mean Tmax ratio 3.11/2.57 = {3.11/2.57:.3f}: the AUC and Cmax ratios explain only a few percent of "
+    f"the observed ~21% Tmax difference -> BE metrics carry little information about timing "
+    f"(caveats: misspecified model, mean of individual Tmax on a 0.5 h sampling grid)")
 
 say("\nDone. Figures in figures/ (PNG + PDF)")
 OUT.close()

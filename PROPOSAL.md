@@ -53,7 +53,7 @@ We propose to compute **when an oral drug starts working and when the next dose 
 | Subjects | 12 adults, about 4 mg/kg | 14 healthy Vietnamese volunteers, 2-period crossover |
 | Data level | **Individual**: 11 samples per person, 0–25 h | **Mean ± SD** at 15 time points, 0–24 h (Table 3 of the paper) |
 | Source | Boeckmann, Sheiner & Beal (1994); R `datasets::Theoph` | Nguyen et al. (2017), *Mahidol Univ. J. Pharm. Sci.* 44(1) |
-| Thresholds | C_min = 5, C_tox = 20 mg/L (published) | None published, and the effect builds over weeks |
+| Thresholds | C_min = 5, C_tox = 20 mg/L (FDA theophylline label, Hospira 2008) | None published, and the effect builds over weeks |
 | Used for | A–F: fitting, t₁/t₂, sensitivity, dosing design | G: fitting and numerical degeneracy only (no t₁/t₂) |
 | File | `data/theoph.csv` | `data/diacerein_vn.csv` |
 
@@ -124,14 +124,14 @@ All methods are implemented by us. SciPy is used only to cross-check.
 | E | Cancellation when k_a ≈ k_e | Naive formula error grows to 10⁻³ at k_a − k_e = 10⁻¹⁴; the `expm1` form stays at machine precision. |
 | F | Repeated dosing: choose τ | Feasible interval for the reference is 6.8–13.7 h. A bioequivalent fast generic taken every 8 h gives a 20.9 mg/L peak, above the toxic level. |
 | G | **Vietnamese data:** fit ARTREIL and artrodar mean curves | The model is symmetric in k_a ↔ k_e, and for both products the two flip-flop minimisers **merge on k_a = k_e** (SSE − SSE₀ ≈ c·δ²): a "double minimum", the least-squares analogue of Part D. There the Jacobian is exactly rank-deficient (cond ≈ 3·10⁹), so we derived a cancellation-free Jacobian. The fitted k_e (0.30–0.33 h⁻¹) is about 2.5× the terminal-phase k_e (0.13 h⁻¹): the one-compartment model is misspecified. A lag model lowers RMSE from 0.45–0.51 to 0.30–0.36 µg/mL. |
-| H | Calibrated generic | From the published ratios (AUC 101.28%, C_max 98.00%): F = 1.0128, k_a ratio 0.7744 (root-finding on C_max(k_a)). Predicted T_max ratio 1.198 vs published 1.210. A theophylline generic with these ratios: onset +8.8 min, redosing +22 min. |
+| H | Calibrated generic | From the published ratios (AUC 101.28%, C_max 98.00%): F = 1.0128, k_a ratio 0.7744 (root-finding on C_max(k_a)). Implied T_max ratio with diacerein's own fits 1.033/1.048 vs published 1.210 (theophylline-based 1.198 is a coincidence, not a validation). A theophylline generic with these ratios: onset +8.8 min, redosing +22 min. |
 
 ### 8.1 Our own contributions
 1. **Theorem (Newton regions).** The inflection point of C is at exactly 2·T_max. Newton converges monotonically to t₁ from [0, t₁] and to t₂ from [2T_max, t₂]. We also give explicit bounds on the wrong-root basin.
 2. **Safeguarded Newton** with closed-form brackets [0, T_max] and [T_max, ln(A/C_min)/k_e]: always convergent, and quadratic near the root.
 3. **Propositions 1–3** (C_max increasing in k_a; t₁ and t₂ monotone in F; t₁ decreasing in k_a). They turn the 2-D bioequivalence scan into 1-D root-finding and give exact extremes.
 4. **Merging flip-flop minimisers** and an exactly rank-deficient Jacobian on real Vietnamese data, with a cancellation-free Jacobian.
-5. **Inverse problem:** the generic's (F, k_a) from published T/R ratios, validated against the published T_max ratio.
+5. **Inverse problem:** the generic's (F, k_a) from published T/R ratios; shows the ratios explain only ~3–5% of the observed 21% T_max difference.
 
 ## 9. Scope, deliverables, team and timeline
 - **Core (must have):** Parts B, C, D. This is root-finding and conditioning (Ch. 1).

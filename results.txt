@@ -204,7 +204,9 @@ Theoph (Part A) with the same criterion: best fit on ka = ke has SSE 470.85 (> 2
 PART H. Generic calibrated to the published Vietnamese T/R ratios
 ==============================================================================
 F = 1.0128, solve Cmax ratio = 0.9800: ka ratio = 0.7744 (ka = 1.1543 /h)
-predicted Tmax ratio = 1.198  vs published arithmetic-mean Tmax ratio 3.11/2.57 = 1.210
-onset t1 = 40.3 min (+8.8 min vs reference), redosing t2 = 8.974 h (+22.0 min vs reference)
+theophylline generic with these ratios: Tmax ratio 1.198, onset t1 = 40.3 min (+8.8 min vs reference), redosing t2 = 8.974 h (+22.0 min vs reference)
+diacerein reference = artrodar, Bateman fit (ka = ke): ka ratio 0.9369, implied Tmax ratio 1.033
+diacerein reference = artrodar, lag-model fit: ka ratio 0.9189, implied Tmax ratio 1.048
+published mean Tmax ratio 3.11/2.57 = 1.210: the AUC and Cmax ratios explain only a few percent of the observed ~21% Tmax difference -> BE metrics carry little information about timing (caveats: misspecified model, mean of individual Tmax on a 0.5 h sampling grid)
 
 Done. Figures in figures/ (PNG + PDF)

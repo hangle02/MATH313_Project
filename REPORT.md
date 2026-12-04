@@ -1,13 +1,13 @@
 # Numerical Analysis of Therapeutic Dosing Windows
 ### Root-finding, nonlinear least squares and conditioning for brand-name versus generic drugs, with a Vietnamese case study
 
-*MATH313 Numerical Analysis, group project. All numbers below are produced by `pk_project.py` (see `results.txt`). Statements and proofs of our mathematical results are in `math/proofs.tex`; "Thm/Prop n" below refers to that file.*
+*MATH313 Numerical Analysis, group project. All numbers below are produced by `pk_project.py` (see `results.txt`). Statements and proofs of our mathematical results are in `report/proofs_body.tex`; "Thm/Prop n" below refers to that file. The LaTeX version `report/report.tex` is the one to submit.*
 
 ---
 
 ## Main conclusion
 
-**Two products that are "bioequivalent" (AUC and C_max ratios within 80–125%) can still differ a great deal in *when* the drug starts working and *when* the next dose is due.** The reason is that the rule does not constrain the absorption rate. The ASEAN guideline used in Vietnam even states that *"a statistical evaluation of t_max is not required."* Computing these two times is a root-finding problem. Its hardest numerical cases are exactly where the clinical risk is largest.
+**Two products that are "bioequivalent" (AUC and C_max ratios within 80–125%) can still differ a great deal in *when* the drug starts working and *when* the next dose is due.** The reason is that the rule has no statistical test on the absorption rate. The ASEAN guideline used in Vietnam states that *"a statistical evaluation of t_max is not required"* (ASEAN, 2015, p. 20); it asks only for "no apparent difference in median t_max" when rapid release is claimed to be clinically relevant. Computing these two times is a root-finding problem. Its hardest numerical cases are exactly where the clinical risk is largest.
 
 ---
 
@@ -25,7 +25,7 @@ Regulators approve a generic as **bioequivalent** if, in a crossover study on he
 - **AUC** (total exposure), and
 - **C_max** (peak concentration)
 
-both lie in **80.00%–125.00%**. These criteria do not directly check *when* the drug starts working or *when* the next dose is due.
+both lie in **80.00%–125.00%** (Chow, 2014; European Medicines Agency, 2010). These criteria do not directly check *when* the drug starts working or *when* the next dose is due.
 
 Two times describe a single dose:
 - **t₁ (onset time):** C(t) first rises through C_min;
@@ -34,23 +34,23 @@ Two times describe a single dose:
 Neither time has a closed form. Computing them, and understanding how reliable the computation is, is a root-finding problem.
 
 **Why this matters in Vietnam.**
-- About 80% of drugs used in public health facilities are generics.
-- In tenders, generics are grouped (Group 3 = proven bioequivalent), and the lowest price wins within a group. So hospitals switch products when tenders change. In 2019, for example, children with thalassemia at the HCMC Blood Transfusion and Hematology Hospital were moved from Exjade (originator) to Duritex (a domestic generic), which caused alarm among families.
-- Circular 07/2022/TT-BYT adopts the ASEAN BE guideline: 80–125%, tightened to 90–111.11% for narrow-therapeutic-index (NTI) drugs. The Pharmacy Law defines bioavailability as the *rate and extent* of absorption. In our model these are **k_a** and **F**, but only the extent (AUC) and the peak (C_max) are tested.
-- At Military Hospital 103, switching tacrolimus (an NTI drug) from the originator to a generic at the same dose lowered trough levels from 6.4 to 5.4 ng/mL (p = 0.0012).
+- About 80% of drugs used in public health facilities are generics (Tùng Dương, 2025).
+- In public tenders, drugs compete in technical groups (Group 3 = proven bioequivalent; Bộ Y tế, 2025), so the product a hospital supplies can change from one tender to the next. In 2019, for example, children with thalassemia at the HCMC Blood Transfusion and Hematology Hospital were moved from Exjade (originator) to Duritex (a domestic generic), which caused alarm among families (Vân Sơn, 2019).
+- Circular 07/2022/TT-BYT requires BE studies to follow the ASEAN guideline (Bộ Y tế, 2022), which sets 80.00–125.00% and, for narrow-therapeutic-index (NTI) drugs, tightens the AUC limits to 90.00–111.11% (ASEAN, 2015). The Pharmacy Law defines bioavailability as the *rate and extent* of absorption (Quốc hội, 2016, Art. 2(38)). In our model these are **k_a** and **F**, but only the extent (AUC) and the peak (C_max) are tested.
+- At Military Hospital 103, switching kidney-transplant patients' tacrolimus (an NTI drug) from the originator to a generic, mostly at the same dose, lowered median trough levels from 6.4 to 5.4 ng/mL (p = 0.0012; Nguyễn, 2023).
 
 **Drugs and data.**
-- **Theophylline** (core). An asthma/COPD drug and a textbook NTI drug. Target range is commonly cited as 5–15 mg/L, with toxicity frequent above about 20 mg/L. We use C_min = 5 mg/L and C_tox = 20 mg/L.
-  - Data: the classic `Theoph` dataset (Boeckmann, Sheiner & Beal, 1994): 12 adults, one oral dose of about 4 mg/kg, and 11 blood samples each over 25 h.
-- **Diacerein, Vietnam** (case study). Mean (± SD) plasma concentrations of its active metabolite rhein, for **ARTREIL** (Davipharm, Vietnam) and the reference **artrodar**. The data come from a crossover BE study in 14 healthy Vietnamese volunteers (Nguyen et al., 2017, Table 3).
+- **Theophylline** (core). An asthma/COPD drug and a textbook NTI drug. Bronchodilation occurs over 5–20 mg/L; clinically important improvement usually needs more than 10 mg/L; above 20 mg/L adverse reactions become more frequent and severe (Hospira, 2008). We use C_min = 5 mg/L (where bronchodilation begins, a permissive choice) and C_tox = 20 mg/L.
+  - Data: the classic `Theoph` dataset (Boeckmann et al., 1994; R Core Team, 2024): 12 adults, one oral dose of 3.1–5.9 mg/kg, and 11 samples each (including t = 0) over about 25 h.
+- **Diacerein, Vietnam** (case study). Mean (± SD) plasma concentrations of its active metabolite rhein, for **ARTREIL** (Davipharm, Vietnam) and the reference **artrodar** (TRB Pharma, Argentina). The data come from a crossover BE study in 14 healthy Vietnamese volunteers (Nguyen et al., 2017, Table 3).
   - Diacerein has no onset threshold in hours. We use it for model fitting and to test the claims about T_max, not to compute t₁ and t₂.
 
 ## 2. History (short)
 - **Bateman (1910)** solved the equations of a two-step radioactive decay chain.
-- **Teorell (1937)** modelled the body as connected compartments.
-- **Dost (1953)**, in *Der Blutspiegel*, coined the word "pharmacokinetics". He recognised that absorption (gut → blood) followed by elimination (blood → urine) is mathematically the same two-step chain, so the Bateman function describes oral dosing.
-- The **U.S. Hatch–Waxman Act (1984)** created the modern generic-drug pathway, built on AUC and C_max comparisons.
-- **Davit et al. (2009)** reviewed 2,070 FDA bioequivalence studies. The average generic/brand difference was 4.35% in C_max and 3.56% in AUC.
+- **Teorell (1937a, 1937b)** modelled the body as connected compartments.
+- **Dost (1953)**, in *Der Blutspiegel*, is generally credited with introducing the term "pharmacokinetics". He recognised that absorption (gut → blood) followed by elimination (blood → urine) is mathematically the same two-step chain, so the Bateman function describes oral dosing.
+- The **U.S. Hatch–Waxman Act** (Drug Price Competition and Patent Term Restoration Act, 1984) created the modern generic-drug pathway, built on AUC and C_max comparisons.
+- **Davit et al. (2009)** reviewed 2,070 single-dose FDA bioequivalence studies of oral generics approved in 1996–2007. The average generic/brand difference was 4.35% in C_max and 3.56% in AUC.
 
 ## 3. Model
 
@@ -85,7 +85,7 @@ Only V/F, not V and F separately, can be identified from oral data.
 
 which is **even in δ**. The swap δ ↔ −δ is the flip-flop map (k_a, k_e) ↔ (k_e, k_a). At δ = 0 the model becomes C = B·t·e^(−mt).
 
-## 4. Numerical methods (Sauer, *Numerical Analysis*, 3rd ed.)
+## 4. Numerical methods (Sauer, 2018; Brent, 1973)
 
 | Purpose | Method | Sauer | Theory |
 |---|---|---|---|
@@ -112,7 +112,7 @@ All methods are implemented by us. SciPy is used only to cross-check.
 3. Monotonicity propositions that turn the 2-D bioequivalence scan into 1-D root-finding and give exact extremes (Props 7–9, Thm 12).
 4. An asymptotic formula for how the therapeutic window closes near the double root (Prop 13).
 5. A criterion for when the two flip-flop least-squares minimisers merge, an exact rank deficiency, and a cancellation-free Jacobian (Thm 15, Props 16–17).
-6. An inverse problem: recover a generic's (F, k_a) from published ratios, validated against the published T_max ratio (Prop 18).
+6. An inverse problem: recover a generic's (F, k_a) from published ratios (Prop 18), and use it to show that the published AUC/C_max ratios explain only a few percent of the observed T_max difference.
 
 ## 5. Results
 
@@ -180,17 +180,19 @@ Iterations needed to reach |e_k| < 10⁻¹²:
 | Generic C (fast, high exposure) | 1.15 | 2.385 | 9.64 (120.7) | 115 | 15.8 | 10.09 | 9.83 | yes |
 | Product X | 0.85 | 0.745 | 6.13 (76.7) | 85 | 88.9 | 7.21 | 5.72 | **no** |
 
-**The rule places no upper limit on absorption speed (Prop 7).** C_max = (D/(V/F))·exp(−g(k_a/k_e)) with g(r) = ln r/(r−1) strictly decreasing. So C_max increases with k_a, but only up to D/(V/F), which is **1.18×** the reference value. An arbitrarily fast-absorbing generic therefore still passes.
+**The rule places no upper limit on absorption speed (Prop 7).** C_max = (D/(V/F))·exp(−g(k_a/k_e)) with g(r) = ln r/(r−1) strictly decreasing. So C_max increases with k_a, but only up to D/(V/F), which is **1.18×** the reference value. So a generic with F ≤ u/1.18 (≈ 1.06 for the 80–125% rule, e.g. F = 1) passes however fast it absorbs.
 
 **Exact extremes over the bioequivalence region (Props 8–9, Thm 12).**
 - We prove that t₁ decreases with F and with k_a, and that t₂ increases with F. So the largest t₁ lies on the boundary curve where C_max ratio = lower limit, and the smallest is approached as k_a → ∞.
 - This reduces the problem to a one-dimensional search, with each evaluation a root-finding problem (Brent in ln k_a).
-- For t₂ we also need t₂ to decrease with k_a. This is verified numerically (0 violations on 41 slices) but not proved, so the t₂ extremes are conditional on it.
+- The lower end of the t₂ range is proved without further assumptions (it is approached, not attained). The upper end also needs t₂ to decrease with k_a; this is verified numerically (0 violations on 41 slices) but not proved (Conjecture 11), so only the t₂ maximum is conditional.
 
 | Limits | Onset shift t₁ − t₁^ref | Redosing shift t₂ − t₂^ref |
 |---|---|---|
 | 80–125% (standard) | **(−31.5, +172.2] min** | **(−3.5 h, +6.2 h]** (−208.5 to +369.3 min) |
-| 90–111.11% (NTI, EMA/ASEAN) | (−31.5, +65.5] min | (−2.0 h, +2.9 h] (−120.3 to +175.1 min) |
+| 90–111.11% (NTI; European Medicines Agency, 2010; ASEAN, 2015)† | (−31.5, +65.5] min | (−2.0 h, +2.9 h] (−120.3 to +175.1 min) |
+
+† The guidelines tighten AUC to 90.00–111.11% and C_max only "where C_max is of particular importance"; we apply the tight limits to both, the strictest case.
 
 - The lower ends are **not attained**: they are limits as k_a → ∞. In particular, **onset can become practically instantaneous** while the product still passes.
 - Both maxima occur at the corner where AUC = upper limit and C_max = lower limit.
@@ -245,7 +247,7 @@ The steady-state peak time also has a closed form. Choosing τ means solving two
 A patient stable on the reference every 8 h who is switched to the (bioequivalent) Generic C would have steady-state peaks above 20 mg/L (Fig. 7). Brent solves each τ-equation in 9–10 iterations and secant in 8–9. The trough condition is the same quantity the tacrolimus switch study at Military Hospital 103 found to drop after switching.
 
 ### G. Vietnamese data: diacerein, ARTREIL (VN generic) vs artrodar, Fig. 8
-The published study found the two products bioequivalent: C_max ratio 98.0% (90% CI 93.4–102.8) and AUC₀₋t ratio 101.3% (90.2–113.8). But **mean T_max was 3.11 h for the generic versus 2.57 h for the reference**. This is exactly the kind of difference the rule does not test.
+The published study (Nguyen et al., 2017) found the two products bioequivalent: C_max ratio 98.0% (90% CI 93.4–102.8) and AUC₀₋t ratio 101.3% (90.2–113.8). But **mean T_max was 3.11 h for the generic versus 2.57 h for the reference**. This is exactly the kind of difference the rule does not test.
 
 Fitting the one-compartment model to the mean curves:
 
@@ -253,7 +255,7 @@ Fitting the one-compartment model to the mean curves:
 |---|---|---|
 | Best Bateman fit | k_a = k_e = 0.2951, \|k_a − k_e\| ≈ 10⁻⁸ | k_a = k_e = 0.3291, \|k_a − k_e\| ≈ 10⁻⁸ |
 | RMSE (µg/mL) | 0.51 | 0.45 |
-| k_e from terminal phase (QR on ln C, t ≥ 6 h) | 0.1305 (published 0.1303) | 0.1290 (published 0.1212) |
+| k_e from terminal phase (QR on ln C, t ≥ 6 h) | 0.1305 h⁻¹ (published 0.1303) | 0.1290 h⁻¹ (published 0.1212) |
 | Model T_max | 3.39 h | 3.04 h |
 | With absorption lag | k_a = k_e = 0.41, t_lag 0.74 h, RMSE 0.36 | k_a = 0.66, k_e = 0.32, t_lag 0.73 h, RMSE 0.30 |
 
@@ -280,16 +282,27 @@ Instead of choosing (F, k_a) by hand, we solved the inverse problem (Prop 18):
 - F = AUC ratio = 1.0128;
 - k_a from C_max ratio(k_a) = 0.98/1.0128, which is unique because C_max ratio is increasing in k_a. Solved by Brent: k_a ratio = 0.7744.
 
-The model then **predicts** a T_max ratio of **1.198**. The published ratio of mean T_max is 3.11/2.57 = **1.210**. A theophylline generic with the same AUC and C_max ratios would start working 8.8 min later and need redosing 22 min later. That is a small shift, but one produced by a product with near-perfect AUC and C_max ratios.
+The implied T_max ratio depends on the reference's r₀ = k_a/k_e, so we computed it for both drugs:
+
+| Reference used for r₀ | k_a ratio | Implied T_max ratio |
+|---|---|---|
+| Theophylline (Part A fit) | 0.7744 | 1.198 |
+| artrodar, Bateman fit (k_a = k_e) | 0.9369 | 1.033 |
+| artrodar, lag-model fit | 0.9189 | 1.048 |
+| *Published (mean of individual T_max)* | — | *3.11/2.57 = 1.210* |
+
+**This is not a validation.** The theophylline number happens to land near 1.210, but it uses another drug's r₀. With diacerein's own parameters, the AUC and C_max ratios imply only a **3–5%** T_max difference, against the **21%** observed. Under this model the BE metrics carry little information about timing: two products can match AUC and C_max closely and still differ substantially in T_max. Caveats: the one-compartment model fits diacerein poorly (Part G), and the published T_max values are means of individual T_max on a 0.5 h sampling grid, so the 21% itself is uncertain.
+
+For a theophylline generic with the same AUC and C_max ratios, onset would be 8.8 min later and redosing 22 min later. That is a small shift, but from a product with near-perfect AUC and C_max ratios.
 
 ## 6. Conclusions
 
 1. **Bioequivalent does not mean interchangeable in time.**
    - Within the 80–125% rule, the onset time of a typical theophylline patient (31.5 min) can range from practically instantaneous to almost 3.5 h, and the redosing time (8.6 h) can shift by −3.5 h to +6.2 h.
    - The tighter NTI limits narrow but do not remove this: onset up to +66 min, redosing −2.0 to +2.9 h.
-   - The cause is structural. C_max saturates at 1.18× the reference as absorption speeds up, so the rule never limits k_a.
+   - The cause is structural. C_max saturates at 1.18× the reference as absorption speeds up, so the AUC and C_max limits never bound k_a from above.
 2. **Timing differences turn into safety problems under repeated dosing.** A bioequivalent fast generic taken on the reference schedule (every 8 h) reaches 20.9 mg/L, above the toxic threshold.
-3. **Real Vietnamese data show the gap.** ARTREIL and artrodar pass on AUC and C_max, yet differ in T_max (3.11 vs 2.57 h). Our calibrated model reproduces that ratio (1.198 vs 1.210).
+3. **Real Vietnamese data show the gap.** ARTREIL and artrodar pass on AUC and C_max, yet differ in T_max (3.11 vs 2.57 h). Using diacerein's own fitted parameters, the published AUC and C_max ratios imply only a 3–5% T_max difference, against 21% observed. The BE metrics say little about timing. (A theophylline-based calculation gives 1.198, close to 1.210, but that is a coincidence from using another drug's parameters, not a validation.)
 4. **The numerical difficulty is in the problem, not the algorithm.**
    - t₂ is poorly conditioned in absolute terms because the curve is flat there.
    - The window is unboundedly ill-conditioned when C_max ≈ C_min (width ∝ √μ).
@@ -313,21 +326,47 @@ The model then **predicts** a T_max ratio of **1.198**. The published ratio of m
 - This is not clinical advice.
 
 ## 7. References
-1. Sauer, T. (2018). *Numerical analysis* (3rd ed.). Pearson. Sections 0.4, 1.1–1.5, 4.1, 4.3, 4.5, 13.1.
-2. Bateman, H. (1910). The solution of a system of differential equations occurring in the theory of radioactive transformations. *Proceedings of the Cambridge Philosophical Society, 15*, 423–427.
-3. Dost, F. H. (1953). *Der Blutspiegel: Kinetik der Konzentrationsabläufe in der Kreislaufflüssigkeit*. Thieme.
-4. Boeckmann, A. J., Sheiner, L. B., & Beal, S. L. (1994). *NONMEM users guide: Part V*. University of California, San Francisco. (Source of the `Theoph` data, R package `datasets`.)
-5. Davit, B. M., et al. (2009). Comparing generic and innovator drugs: A review of 12 years of bioequivalence data from the United States Food and Drug Administration. *Annals of Pharmacotherapy, 43*(10), 1583–1597.
-6. Chow, S.-C. (2014). Bioavailability and bioequivalence in drug development. *WIREs Computational Statistics, 6*(4), 304–312.
-7. U.S. Food and Drug Administration. Generic drugs and bioequivalence (presentation). fda.gov.
-8. European Medicines Agency (2010). *Guideline on the investigation of bioequivalence* (CPMP/EWP/QWP/1401/98 Rev. 1). (90.00–111.11% for NTI drugs.)
-9. Brent, R. P. (1973). *Algorithms for minimization without derivatives*. Prentice-Hall.
-10. Nguyen, G. T. H., et al. (2017). Bioequivalence study of diacerein 50 mg capsules in healthy Vietnamese volunteers. *Mahidol University Journal of Pharmaceutical Sciences, 44*(1).
-11. ASEAN (2015). *ASEAN guideline for the conduct of bioequivalence studies.*
-12. Bộ Y tế (2022). *Thông tư 07/2022/TT-BYT* quy định thuốc phải thử tương đương sinh học.
-13. Bộ Y tế (2025). *Thông tư 40/2025/TT-BYT* về đấu thầu thuốc tại cơ sở y tế công lập.
-14. Dân trí (2019). Bệnh nhân bất ngờ bị đổi thuốc (Exjade → Duritex), 3 Apr 2019.
-15. Đại biểu Nhân dân (2025). Chính sách thông thoáng để phát triển thuốc generic.
-16. Tacrolimus originator-to-generic switch in kidney-transplant patients, Military Hospital 103. *Tạp chí Y Dược lâm sàng 108.*
 
-*(Before submission: check every reference against the original source (README §7 checklist), and check the Sauer theorem and section numbers against your edition.)*
+ASEAN. (2015). *ASEAN guideline for the conduct of bioequivalence studies* (Rev. 1). https://nmrr.gov.my/documents/1891f844-265f-432e-909b-a5cf1a6b687b/download
+
+Bateman, H. (1910). The solution of a system of differential equations occurring in the theory of radioactive transformations. *Proceedings of the Cambridge Philosophical Society, 15*, 423–427.
+
+Boeckmann, A. J., Sheiner, L. B., & Beal, S. L. (1994). *NONMEM users guide: Part V*. NONMEM Project Group, University of California, San Francisco.
+
+Bộ Y tế. (2022). *Thông tư 07/2022/TT-BYT quy định thuốc phải thử tương đương sinh học và các yêu cầu đối với hồ sơ báo cáo số liệu nghiên cứu tương đương sinh học trong đăng ký lưu hành thuốc tại Việt Nam* [Circular 07/2022/TT-BYT]. https://caselaw.vn/van-ban-phap-luat/413131-thong-tu-so-07-2022-tt-byt-ngay-05-09-2022-cua-bo-truong-bo-y-te-quy-dinh-thuoc-phai-thu-tuong-duong-sinh-hoc-va-cac-yeu-cau-doi-voi-ho-so-bao-cao-so-lieu-nghien-cuu-tuong-duong-sinh-hoc-trong-dang-ky-luu-hanh-thuoc-tai-viet-nam
+
+Bộ Y tế. (2025). *Thông tư 40/2025/TT-BYT quy định về đấu thầu thuốc tại cơ sở y tế công lập* [Circular 40/2025/TT-BYT]. https://vnras.com/wp-content/uploads/2025/10/40-2025-TT-BYT.pdf
+
+Brent, R. P. (1973). *Algorithms for minimization without derivatives*. Prentice-Hall.
+
+Chow, S.-C. (2014). Bioavailability and bioequivalence in drug development. *WIREs Computational Statistics, 6*(4), 304–312. https://doi.org/10.1002/wics.1310
+
+Davit, B. M., Nwakama, P. E., Buehler, G. J., Conner, D. P., Haidar, S. H., Patel, D. T., Yang, Y., Yu, L. X., & Woodcock, J. (2009). Comparing generic and innovator drugs: A review of 12 years of bioequivalence data from the United States Food and Drug Administration. *Annals of Pharmacotherapy, 43*(10), 1583–1597. https://doi.org/10.1345/aph.1M141
+
+Dost, F. H. (1953). *Der Blutspiegel: Kinetik der Konzentrationsabläufe in der Kreislaufflüssigkeit*. Thieme.
+
+Drug Price Competition and Patent Term Restoration Act of 1984, Pub. L. No. 98-417, 98 Stat. 1585 (1984).
+
+European Medicines Agency. (2010). *Guideline on the investigation of bioequivalence* (CPMP/EWP/QWP/1401/98 Rev. 1/Corr**). https://www.ema.europa.eu/en/documents/scientific-guideline/guideline-investigation-bioequivalence-rev1_en.pdf
+
+Hospira, Inc. (2008). *Theophylline in 5% dextrose injection, USP* [Package insert]. U.S. Food and Drug Administration. https://www.accessdata.fda.gov/drugsatfda_docs/label/2009/019211s042lbl.pdf
+
+Nguyen, G. T. H., Le, N. T. A., Tran, H. T. T., & Nguyen, V. N. (2017). Bioequivalence study of diacerein 50 mg capsules in healthy Vietnamese volunteers. *Mahidol University Journal of Pharmaceutical Sciences, 44*(1), 32–39. https://pharmacy.mahidol.ac.th/journal/_files/2017-44-1_3.pdf
+
+Nguyễn, H. D. (2023). Đánh giá ảnh hưởng của việc chuyển đổi giữa biệt dược gốc và generic tới nồng độ đáy tacrolimus trên bệnh nhân ghép thận tại Bệnh viện Quân y 103. *Tạp chí Y Dược lâm sàng 108, 18*(ĐB). https://doi.org/10.52389/ydls.v18idbv.1956
+
+Quốc hội. (2016). *Luật Dược số 105/2016/QH13* [Pharmacy Law]. https://datafiles.chinhphu.vn/cpp/files/vbpq/2026/3/76-vbhn-vpqh.pdf
+
+R Core Team. (2024). *R: A language and environment for statistical computing* (`datasets` package, `Theoph`). R Foundation for Statistical Computing. https://www.R-project.org/
+
+Sauer, T. (2018). *Numerical analysis* (3rd ed.). Pearson.
+
+Teorell, T. (1937a). Kinetics of distribution of substances administered to the body. I. The extravascular modes of administration. *Archives Internationales de Pharmacodynamie et de Thérapie, 57*, 205–225.
+
+Teorell, T. (1937b). Kinetics of distribution of substances administered to the body. II. The intravascular modes of administration. *Archives Internationales de Pharmacodynamie et de Thérapie, 57*, 226–240.
+
+Tùng Dương. (2025, November 5). Chính sách thông thoáng để phát triển thuốc generic. *Đại biểu Nhân dân*. https://daibieunhandan.vn/chinh-sach-thong-thoang-de-phat-trien-thuoc-generic-10394502.html
+
+Vân Sơn. (2019, April 4). Bệnh nhân bất ngờ bị đổi thuốc, nhiều thân nhân "sốc". *Dân trí*. https://dantri.com.vn/suc-khoe/benh-nhan-bat-ngo-bi-doi-thuoc-nhieu-than-nhan-soc-20190403223143587.htm
+
+*Sauer section numbers used in §4 (0.4, 1.1–1.5, 4.1, 4.3, 4.5, 13.1) still need to be checked against the team's edition. Still unverified: tacrolimus pages and co-authors, Teorell page numbers, Group 3 definition in Circular 40/2025 (cite the Điều).*

@@ -27,11 +27,12 @@ Tested with Python 3.15, numpy 2.5, scipy 1.18, matplotlib 3.11. The run takes a
 | `rootfinders.py` | Our own bisection, fixed-point iteration, Newton (and modified Newton), **safeguarded Newton**, secant, Brent and golden-section search, plus error and order-of-convergence helpers |
 | `pk_project.py` | Model, data fitting and experiments A–H (see §4) |
 | `requirements.txt` | Pinned package versions |
-| `math/proofs.tex` | Statements and proofs of all our mathematical results (§4.1). Compile on Overleaf or with `pdflatex`; every number cites its part of `results.txt` |
+| `report/report.tex` → `report/report.pdf` | **Final written report** (LaTeX), with all statements and proofs in the appendix. Compile with XeLaTeX (`tectonic -X compile report.tex`, or Overleaf with the XeLaTeX compiler) |
+| `report/proofs.tex` → `report/proofs.pdf` | The proofs on their own (same text as the report appendix, from `report/proofs_body.tex`) |
 | `data/theoph.csv` | Core dataset (see §3.1) |
 | `data/diacerein_vn.csv` | Vietnamese bioequivalence data, mean curves (see §3.2) |
 | `PROPOSAL.md`, `PROPOSAL_MATH313.tex/.docx` | Proposal (the `.md` is the current version) |
-| `REPORT.md` | Written results for Parts A–F |
+| `REPORT.md` | Markdown version of the report, for quick reading; `report/report.tex` is the version to submit |
 
 SciPy is used only to cross-check our own code (`least_squares`, `brentq`). All the methods we compare are implemented by hand.
 
@@ -47,7 +48,7 @@ SciPy is used only to cross-check our own code (`least_squares`, `brentq`). All 
 | Columns | `Subject`, `Wt` (kg), `Dose` (mg/kg), `Time` (h), `conc` (mg/L) |
 | Source | Boeckmann, Sheiner & Beal (1994), *NONMEM Users Guide Part V*, UCSF. Distributed with R as `datasets::Theoph`. Also analysed in Pinheiro & Bates (2000) |
 | How obtained | `Rscript -e 'write.csv(datasets::Theoph, "data/theoph.csv", row.names=FALSE)'` |
-| Why we use it | Individual-level real data, plus a drug with published thresholds (C_min = 5 mg/L, C_tox = 20 mg/L). That makes t₁ and t₂ clinically meaningful |
+| Why we use it | Individual-level real data, plus a drug with published thresholds (C_min = 5 mg/L where bronchodilation begins, C_tox = 20 mg/L; FDA theophylline label, Hospira 2008). That makes t₁ and t₂ clinically meaningful |
 | Caveats | Brand-name product only, with no generic arm. Some subjects have C(0) > 0 (e.g. subject 1: 0.74 mg/L), while the model assumes C(0) = 0. Old data (1994) |
 
 **Generics in Parts C and F are hypothetical.** They are the fitted reference with F and k_a scaled within the legal 80–125% limits. Real per-product generic data are not public, in Vietnam or elsewhere: bioequivalence (BE) dossiers are submitted to the regulator, and journal papers usually report only summary statistics.
@@ -99,12 +100,12 @@ Use these only if a group needs real T/R ratios, for example for direction H in 
 | **New** | **B2: Newton convergence regions** (proved), plus a safeguarded Newton with closed-form brackets | Theoph | Done (code). Proof write-up: M2 | M1 / M2 |
 | **New** | **C (exact): BE-region extremes** by reduction to 1-D root-finding, replacing the grid scan | Theoph | Done | M1 |
 | **New** | **G: Vietnamese data.** Fit Bateman to ARTREIL and artrodar. The flip-flop pair merges on k_a = k_e. Rank-deficient Jacobian, so a cancellation-free Jacobian is needed. Lag model; terminal k_e. Output: fig8 | diacerein_vn | Done | M1 |
-| **New** | **H: "calibrated generic".** Real T/R ratios (AUC 101.28%, C_max 98.00%) → solve for F and k_a → predict T_max ratio, t₁, t₂ | Theoph + §3.2 ratios | Done | M1 |
+| **New** | **H: "calibrated generic".** Real T/R ratios (AUC 101.28%, C_max 98.00%) → solve for F and k_a → implied T_max ratio (diacerein's own fits vs theophylline), t₁, t₂ | Theoph + §3.2 ratios | Done | M1 |
 | **New** | **Vietnamese context block on the poster.** Exjade → Duritex switch (2019), cost and procurement, Circular 07/2022 and ASEAN BE rules (*"statistical evaluation of t_max is not required"*), tacrolimus trough data from Military Hospital 103 (links to Part F) | literature | Collected, needs checking | M3 |
 | Out of scope | New core drug, population (mixed-effects) PK, two-compartment model, statistical BE test with CIs | | | |
 
 ### 4.1 Our own contributions (beyond reusing textbook methods)
-All numbers below come from `results.txt`. Full statements and proofs: [math/proofs.tex](math/proofs.tex).
+All numbers below come from `results.txt`. Full statements and proofs: [report/proofs_body.tex](report/proofs_body.tex) (PDF: `report/proofs.pdf`).
 
 1. **Newton convergence regions (Part B2).**
    - C has its inflection point exactly at **2·T_max**.
@@ -133,7 +134,8 @@ All numbers below come from `results.txt`. Full statements and proofs: [math/pro
 6. **Window asymptotics (Part D).** t₂ − t₁ ≈ 2√(2μ/((1+μ) k_a k_e)), where μ = (C_max − C_min)/C_min. The ratio to the computed width is 1.00000002 at μ = 10⁻⁸.
 7. **Calibrated generic (Part H).**
    - From the published ratios we get F = 1.0128 and k_a ratio = 0.7744.
-   - Predicted T_max ratio: **1.198**, against the published 3.11/2.57 = **1.210**.
+   - Implied T_max ratio with diacerein's own fits: **1.033** (Bateman) / **1.048** (lag), against the published 3.11/2.57 = **1.210**. The AUC/C_max ratios explain only 3–5% of a 21% T_max gap.
+   - The theophylline-based value 1.198 is close to 1.210 by coincidence (another drug's r₀). It is **not** a validation.
    - For a theophylline generic with the same ratios: onset +8.8 min, redosing +22 min.
 
 ---
@@ -163,7 +165,7 @@ Every member must be able to explain **all** parts for about 1 minute, because t
   - conclusion and references.
 - One headline sentence per block, in large type.
 - Print-check at A3 for readability.
-- Proofs are written in `math/proofs.tex`. Check each proof yourself, then turn the key statements (Theorem 3 Newton regions, Theorem 6 safeguarded Newton, Theorem 12 exact extremes, Theorem 15 merging criterion) into short boxed statements on the poster.
+- Proofs are written in `report/proofs_body.tex` (PDF: `report/proofs.pdf`). Check each proof yourself, then turn the key statements (Theorem 3 Newton regions, Theorem 6 safeguarded Newton, Theorem 12 exact extremes, Theorem 15 merging criterion) into short boxed statements on the poster.
 - Q&A owner: **B** (convergence orders, Newton basins, Brent), **D** (double root, √ε limit).
 
 ### Member 3: Content, sources, presentation

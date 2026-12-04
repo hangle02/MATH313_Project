@@ -1,0 +1,524 @@
+% Statements and proofs. Included by report.tex (as the appendix) and by proofs.tex (standalone).
+
+This part collects the mathematics behind the project. Sections~\ref{sec:newton}--\ref{sec:calib}
+are our own results; Section~\ref{sec:model} recalls the elementary facts they use.
+Every number quoted is printed by \code{pk\_project.py} into \code{results.txt}
+(the part is given in brackets), except the hypothesis checks after Theorem~\ref{thm:extremes},
+which are computed by hand from printed values. ``Sauer 1.11--1.13'' refers to the theorems of
+that number in Sauer, \emph{Numerical Analysis}, 3rd edition.
+
+\subsection*{Standing notation}
+
+Dose $D$, apparent volume $\VF$, absorption and elimination rates $k_a>k_e>0$, and
+\[
+C(t)=A\left(e^{-k_e t}-e^{-k_a t}\right),\qquad A=\frac{D}{\VF}\,\frac{k_a}{k_a-k_e}>0,
+\qquad f(t)=C(t)-\Cmin,\quad \Cmin>0 .
+\]
+Newton's map is $N(t)=t-f(t)/f'(t)$. Reference values (pooled Theoph fit, 320\,mg for a 70\,kg patient):
+$k_a=1.4907\ \mathrm{h}^{-1}$, $k_e=0.08012\ \mathrm{h}^{-1}$, $\VF=0.4848$\,L/kg, $\Cmin=5$\,mg/L.
+
+\begin{remark*}[The cases $k_a<k_e$ and $k_a=k_e$]
+Lemma~\ref{lem:shape} and Theorem~\ref{thm:roots} also hold for $0<k_a<k_e$ and for $k_a=k_e$
+(see the end of the proof of Lemma~\ref{lem:shape}). Propositions~\ref{prop:cmax} and~\ref{prop:calib}
+use this, because there $k_a$ ranges over all of $(0,\infty)$. All other results assume $k_a>k_e$.
+\end{remark*}
+
+%=====================================================================
+\section{Shape of the concentration curve}\label{sec:model}
+
+\begin{lemma}[Peak and inflection]\label{lem:shape}
+Let $\Tm=\dfrac{\ln(k_a/k_e)}{k_a-k_e}$. On the whole real line:
+\begin{enumerate}[label=(\alph*)]
+\item $C'(t)>0$ for $t<\Tm$, $C'(\Tm)=0$, and $C'(t)<0$ for $t>\Tm$;
+\item $C''(t)<0$ for $t<2\Tm$, $C''(2\Tm)=0$, and $C''(t)>0$ for $t>2\Tm$;
+\item $\Cmax:=C(\Tm)=\dfrac{D}{\VF}\,e^{-k_e\Tm}$ and $C''(\Tm)=-k_ak_e\,\Cmax$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(a) $C'(t)=A\left(k_ae^{-k_at}-k_ee^{-k_et}\right)>0 \iff e^{(k_a-k_e)t}<k_a/k_e \iff t<\Tm$.
+
+(b) $C''(t)=A\left(k_e^2e^{-k_et}-k_a^2e^{-k_at}\right)<0 \iff e^{(k_a-k_e)t}<(k_a/k_e)^2 \iff t<2\Tm$.
+
+(c) At $\Tm$ we have $k_ae^{-k_a\Tm}=k_ee^{-k_e\Tm}$, so
+\[
+C(\Tm)=Ae^{-k_e\Tm}\Big(1-\frac{k_e}{k_a}\Big)=\frac{D}{\VF}e^{-k_e\Tm},\qquad
+C''(\Tm)=Ak_ee^{-k_e\Tm}(k_e-k_a)=-k_ak_e\Cmax .
+\]
+
+If $0<k_a<k_e$, then $A<0$, and in (a) and (b) both the sign of $A$ and the direction of the
+exponential inequality are reversed, so the conclusions are unchanged ($\Tm$ is symmetric in $k_a,k_e$).
+If $k_a=k_e=k$, then $C(t)=\frac{D}{\VF}k\,te^{-kt}$, $C'=\frac{D}{\VF}k\,e^{-kt}(1-kt)$ and
+$C''=\frac{D}{\VF}k^2e^{-kt}(kt-2)$. So $\Tm=1/k$ (the limit of the formula), the inflection is at $2/k=2\Tm$,
+$\Cmax=\frac{D}{\VF}e^{-1}=\frac{D}{\VF}e^{-k\Tm}$ and $C''(\Tm)=-k^2\Cmax$.
+\end{proof}
+
+\begin{theorem}[Number of roots]\label{thm:roots}
+If $\Cmax>\Cmin$, then $f$ has exactly two roots in $(0,\infty)$, $t_1\in(0,\Tm)$ and $t_2\in(\Tm,\infty)$,
+and both are simple. If $\Cmax=\Cmin$, then $\Tm$ is a double root. If $\Cmax<\Cmin$, there is no root.
+\end{theorem}
+
+\begin{proof}
+$f(0)=-\Cmin<0$, $f(\Tm)=\Cmax-\Cmin$, $f(t)\to-\Cmin$ as $t\to\infty$, and $f$ is strictly monotone
+on $(0,\Tm]$ and on $[\Tm,\infty)$ by Lemma~\ref{lem:shape}(a). Apply the intermediate value theorem
+on each piece. The roots are simple because $f'\neq0$ away from $\Tm$; in the double-root case
+$f(\Tm)=f'(\Tm)=0\neq f''(\Tm)$.
+There is no root in $(-\infty,0]$ either, since $C(t)\le0$ there. This matters because Newton's method
+(Section~\ref{sec:newton}) may visit negative $t$.
+\end{proof}
+
+In the reference case $t_1=0.52525$\,h, $t_2=8.60781$\,h, $\Tm=2.0726$\,h and $2\Tm=4.1451$\,h \res{B, B2}.
+
+%=====================================================================
+\section{Newton's method: where it goes and how to make it safe}\label{sec:newton}
+
+\begin{theorem}[Regions of monotone convergence]\label{thm:newton}
+Newton's method started at $t_0$ behaves as follows.
+\begin{enumerate}[label=(\alph*)]
+\item For every $t_0\le t_1$ the Newton iterates increase monotonically to $t_1$.
+\item If $t_2>2\Tm$, then for every $t_0\in[2\Tm,t_2]$ the iterates increase monotonically to $t_2$.
+\end{enumerate}
+In both cases convergence is eventually quadratic (Sauer 1.11), since the roots are simple.
+\end{theorem}
+
+\begin{proof}
+(a) On $(-\infty,\Tm)$, $f$ is increasing and concave (Lemma~\ref{lem:shape}). Let $x<t_1$, so that $f(x)<0<f'(x)$
+and $N(x)>x$. Concavity puts the tangent above the graph:
+$0=f(t_1)\le f(x)+f'(x)(t_1-x)$, that is, $N(x)\le t_1$. So $(t_k)$ is increasing and bounded by $t_1$.
+Its limit $L\le t_1$ satisfies $L=N(L)$ ($N$ is continuous where $f'>0$), so $f(L)=0$ and $L=t_1$.
+
+(b) On $[2\Tm,\infty)$, $f$ is decreasing and convex. Let $x\in[2\Tm,t_2)$, so that $f(x)>0>f'(x)$ and $N(x)>x$.
+Now the tangent lies below the graph: $0=f(t_2)\ge f(x)+f'(x)(t_2-x)$. Dividing by $f'(x)<0$ gives $N(x)\le t_2$.
+Conclude as in (a).
+\end{proof}
+
+\begin{theorem}[Starts beyond $t_2$]\label{thm:basin}
+Assume $t_2>2\Tm$. On $(t_2,\infty)$ the map $N$ is continuous and strictly decreasing, with $N(t_2^+)=t_2$
+and $N(t)\to-\infty$. Let $t_A<t_B$ be defined by $N(t_A)=2\Tm$ and $N(t_B)=\Tm$. Then:
+\begin{enumerate}[label=(\alph*)]
+\item every $t_0\in(t_2,t_A]$ gives Newton iterates converging to $t_2$;
+\item no $t_0\ge t_B$ gives iterates converging to $t_2$. In exact arithmetic they converge to $t_1$, or stop at $\Tm$, where $f'=0$.
+\end{enumerate}
+So every start in $(t_2,t_A]$ reaches $t_2$ and no start in $[t_B,\infty)$ does. The theorem says nothing
+about starts in $(t_A,t_B)$; there the two outcomes need not form two intervals.
+\end{theorem}
+
+\begin{proof}
+On $(t_2,\infty)$ we have $f<0$, $f'<0$ and $f''>0$, hence $N'=ff''/(f')^2<0$. As $t\to t_2^+$, $f(t)/f'(t)\to0$, so $N(t)\to t_2$.
+As $t\to\infty$, $f\to-\Cmin$ and $f'(t)=-Ak_ee^{-k_et}\big(1+o(1)\big)$, so
+$f/f'=\frac{\Cmin}{Ak_e}e^{k_et}\big(1+o(1)\big)$ grows exponentially, faster than $t$; hence $N(t)=t-f/f'\to-\infty$.
+Since $N$ is continuous and strictly decreasing from $t_2$ to $-\infty$, and $\Tm<2\Tm<t_2$, the intermediate value theorem
+gives unique $t_A$ and $t_B$ with $N(t_A)=2\Tm$ and $N(t_B)=\Tm$, and $t_A<t_B$.
+
+(a) For $t_0\in(t_2,t_A]$, $N(t_0)\in[2\Tm,t_2)$. Apply Theorem~\ref{thm:newton}(b).
+
+(b) For $t_0\ge t_B$, $x_1=N(t_0)\le\Tm$. If $x_1=\Tm$, Newton stops because $f'(\Tm)=0$.
+If $x_1\le t_1$, Theorem~\ref{thm:newton}(a) applies.
+If $x_1\in(t_1,\Tm)$, then $f(x_1)>0$ and $f'(x_1)>0$, and the concavity inequality of Theorem~\ref{thm:newton}(a)
+gives $x_2=N(x_1)\le t_1$; from there Theorem~\ref{thm:newton}(a) applies again.
+After the first iterate $t_0$, no iterate exceeds $t_1$, so none converges to $t_2$.
+\end{proof}
+
+\note{Numbers}
+$t_A=17.86$\,h and $t_B=19.53$\,h. The first failing start in a 3001-point scan
+is $19.38$\,h, inside $(t_A,t_B)$. Theorem~\ref{thm:newton} was checked for 201/201 starts in each interval \res{B2}.
+The ``Newton fails'' starts in Figure~3 (about 1\%, \res{B}) are those whose iterates land near $\Tm$, where $f'\approx0$
+and the next step is huge: starts close to $\Tm$ itself, and starts close to $t_B$, whose first step lands near $\Tm$.
+The resulting very large or very negative iterates overflow or do not converge within the iteration limit.
+
+\begin{proposition}[A closed-form bracket for $t_2$]\label{prop:bracket}
+Assume $\Cmax>\Cmin$, so that $t_2$ exists. Let $t_{\rm up}=\frac{1}{k_e}\ln\frac{A}{\Cmin}$ (note that $A>D/\VF>\Cmax>\Cmin$). Then $t_2<t_{\rm up}$ and
+\[
+0<t_{\rm up}-t_2=\frac1{k_e}\ln\!\Big(1+\frac{A\,e^{-k_at_2}}{\Cmin}\Big)\le\frac{A\,e^{-k_at_2}}{k_e\,\Cmin}.
+\]
+Hence $[\Tm,t_{\rm up}]$ is a sign-change bracket for $t_2$, and $t_{\rm up}$ is itself an excellent approximation of $t_2$.
+\end{proposition}
+
+\begin{proof}
+$\Cmin=C(t_2)=Ae^{-k_et_2}-Ae^{-k_at_2}$, so $e^{-k_et_2}=(\Cmin+Ae^{-k_at_2})/A$. Also $e^{-k_et_{\rm up}}=\Cmin/A$.
+Dividing gives $e^{k_e(t_{\rm up}-t_2)}=1+Ae^{-k_at_2}/\Cmin$. Then use $\ln(1+x)\le x$.
+\end{proof}
+
+In the reference case $t_{\rm up}-t_2=6.7\cdot10^{-5}$\,h \res{B2}.
+
+\begin{theorem}[Safeguarded Newton always converges]\label{thm:safe}
+Run \code{newton\_safe} (\code{rootfinders.py}) in exact arithmetic. It clamps the start $x_0$ into the bracket $[a,b]$,
+where $f(a)f(b)<0$. At each iterate $x$ it stops if $f(x)=0$; otherwise it replaces $a$ or $b$ by $x$ so that
+$f(a)f(b)<0$ still holds, and then takes the Newton step $N(x)$ if $f'(x)\neq0$ and $N(x)$ lies strictly inside the
+new $(a,b)$; otherwise it bisects the new bracket. Use the brackets $[0,\Tm]$ for $t_1$ and $[\Tm,t_{\rm up}]$ for $t_2$
+(Proposition~\ref{prop:bracket}). Then, from every starting point:
+\begin{enumerate}[label=(\alph*)]
+\item for the bracket $[0,\Tm]$ the iterates converge to $t_1$;
+\item for the bracket $[\Tm,t_{\rm up}]$, if $t_2>2\Tm$ and $t_{\rm up}\le t_A$ (Theorem~\ref{thm:basin}), the iterates converge to $t_2$.
+\end{enumerate}
+In both cases only finitely many bisections occur, so convergence is eventually quadratic.
+\end{theorem}
+
+\begin{proof}
+\step{Invariants}
+The bracket keeps $f(a)f(b)<0$ and its length never increases. Every new iterate lies strictly inside the
+current bracket. Since $f$ is strictly monotone on the initial bracket (Lemma~\ref{lem:shape}(a)), the bracket contains
+exactly one root, the intended one.
+
+\step{Root $t_1$}
+Call an iterate \emph{good} if it lies in $[0,t_1]$. Suppose $x\in[0,t_1)$ is an iterate. Then $f(x)<0$,
+so after the update $a=x$, and $N(x)\in(x,t_1]$ by the proof of Theorem~\ref{thm:newton}(a). Since $b>t_1$ (because $f(b)>0$),
+$N(x)\in(a,b)$ is accepted, and it is good again. So from the first good iterate on, every step is an accepted Newton step,
+and Theorem~\ref{thm:newton}(a) gives monotone convergence to $t_1$.
+
+It remains to show that a good iterate occurs. Suppose not. Then every iterate $x$ lies in $(t_1,\Tm]$, has $f(x)>0$ and
+replaces $b$, so $a$ keeps its initial value $a=0<t_1$. For $x\in(t_1,\Tm)$ concavity gives $N(x)\le t_1$
+(the argument in Theorem~\ref{thm:basin}(b)), so an accepted Newton step would be good; for $x=\Tm$, $f'(x)=0$.
+Hence every step is a bisection, and $b-a$ halves at each step. But $b>t_1>a=0$ at every step, which is impossible.
+
+\step{Root $t_2$}
+Call an iterate \emph{good} if it lies in $[2\Tm,t_2]$. Exactly as for $t_1$, using
+Theorem~\ref{thm:newton}(b): from a good iterate $x<t_2$, $a=x$ after the update and $N(x)\in(x,t_2]\subset(a,b)$ is accepted,
+so from the first good iterate on only Newton steps are taken, and they converge monotonically to $t_2$.
+Suppose no iterate is good. Then every iterate lies in $[\Tm,2\Tm)$ or in $(t_2,t_{\rm up}]$, and $a<2\Tm$ throughout
+($a$ is $\Tm$ or an earlier iterate).
+\begin{itemize}
+\item An iterate $x\in(t_2,t_{\rm up}]$ satisfies $x\le t_A$, so $N(x)\in[2\Tm,t_2)$ by Theorem~\ref{thm:basin}(a).
+After the update $b=x$, so $a<2\Tm\le N(x)<t_2<b$: the step is accepted and is good. So no iterate lies in $(t_2,t_{\rm up}]$.
+\item Hence every iterate lies in $[\Tm,2\Tm)$, has $f>0$ and replaces $a$, and $b=t_{\rm up}$ never changes.
+On $[\Tm,2\Tm]$ we have $f\ge f(2\Tm)>0$ (since $2\Tm<t_2$) and $|f'|\le M$ for some $M$, so an accepted Newton
+step moves right by at least $c=f(2\Tm)/M>0$. A bisection halves $b-a$, but $b-a\ge t_{\rm up}-2\Tm>0$ always,
+so only finitely many bisections can occur. The iterates increase (each lies strictly inside a bracket whose left end is the
+previous iterate) and stay below $2\Tm$, so only finitely many Newton steps can occur either. This is a contradiction.
+\end{itemize}
+
+In both cases only finitely many bisections occur. From then on only Newton steps are taken near a simple root, and
+convergence is quadratic by Sauer 1.11.
+\end{proof}
+
+In floating point, \code{newton\_safe} also stops when a step or the bracket is shorter than \code{tol},
+or after \code{maxit} iterations; the theorem is about the exact iteration.
+
+\note{Numbers}
+$t_{\rm up}=8.6079\le t_A=17.86$. From all 3001 starts, 100\% reach the intended root,
+with a median of 3 and a maximum of 8 iterations. With plain Newton, about 1\% fail and starts beyond 19.4\,h go to the wrong root \res{B2}.
+
+%=====================================================================
+\section{Generics: exact extremes over the bioequivalence region}\label{sec:be}
+
+A generic has bioavailability ratio $\varphi$ and absorption-rate ratio $\kappa$ relative to the reference
+$(k_a^0,k_e,\VF_0)$. So $\VF=\VF_0/\varphi$ and $k_a=\kappa k_a^0$, and $k_e$ is unchanged (it belongs to the molecule).
+Write $r_0=k_a^0/k_e$ and $g(r)=\frac{\ln r}{r-1}$, with $g(1)=1$.
+
+\begin{proposition}[Peak versus absorption rate]\label{prop:cmax}
+$\Cmax=\frac{D}{\VF}\exp\!\big(-g(k_a/k_e)\big)$, and $g$ is strictly decreasing on $(0,\infty)$.
+Hence $\Cmax$ is strictly increasing in $k_a$, tends to $0$ as $k_a\to0$, and tends to $D/\VF$ as $k_a\to\infty$.
+Consequently
+\[
+\text{AUC ratio}=\varphi,\qquad
+\Cmax\text{ ratio}=\varphi\,\rho(\kappa),\qquad \rho(\kappa)=e^{\,g(r_0)-g(\kappa r_0)}\ \text{increasing},\qquad
+\rho(\infty)=e^{g(r_0)}.
+\]
+\end{proposition}
+
+\begin{proof}
+By Lemma~\ref{lem:shape}(c), $\Cmax=\frac{D}{\VF}e^{-k_e\Tm}$, and $k_e\Tm=\frac{\ln r}{r-1}=g(r)$ with $r=k_a/k_e$.
+Write $g'(r)=h(r)/(r-1)^2$ with $h(r)=1-\frac1r-\ln r$. Then $h(1)=0$ and $h'(r)=(1-r)/r^2$, so $h$ has its maximum $0$ at $r=1$
+and $h<0$ elsewhere; hence $g'<0$. The limits are $g(r)\to0$ as $r\to\infty$ and $g(r)\to+\infty$ as $r\to0^+$.
+Finally, $\mathrm{AUC}=D/(\VF\,k_e)$ does not depend on $k_a$.
+\end{proof}
+
+The proof uses Lemma~\ref{lem:shape}(c) for all $k_a>0$, including $k_a\le k_e$ (see the Remark after the standing notation);
+at $r=1$, $g$ is extended by continuity, and $g'(1)=-\tfrac12$.
+
+For the reference, $\rho(\infty)=1.1806<1.25$ \res{C}. \emph{So for every $\varphi$ with $\varphi\,\rho(\infty)\le u$,
+in particular for $\varphi=1$, the $\Cmax$ limit of the 80--125\% rule puts no upper limit on absorption speed.}
+For larger $\varphi$ the upper $\Cmax$ limit does bound $\kappa$.
+
+\begin{proposition}[Sensitivity to bioavailability]\label{prop:F}
+If $\Cmax>\Cmin$, then $\dfrac{\partial t_1}{\partial\varphi}<0<\dfrac{\partial t_2}{\partial\varphi}$.
+\end{proposition}
+
+\begin{proof}
+$C$ is proportional to $\varphi$, so $\partial C/\partial\varphi=C/\varphi$. Differentiating $C(t^*;\varphi)=\Cmin$
+(implicit function theorem; the roots are simple) gives
+$\partial t^*/\partial\varphi=-\Cmin/(\varphi\,C'(t^*))$. Now use $C'(t_1)>0>C'(t_2)$.
+\end{proof}
+
+\begin{proposition}[Faster absorption, earlier onset]\label{prop:ka}
+For $k_a>k_e$, $\partial C/\partial k_a>0$ on $(0,\Tm]$ ($\VF$ and $t$ fixed). Hence, if $\Cmax>\Cmin$, $\partial t_1/\partial k_a<0$.
+\end{proposition}
+
+\begin{proof}
+$C(t)=\frac{D}{\VF}\int_0^t k_ae^{-k_au}\,e^{-k_e(t-u)}\,du$ (absorption convolved with elimination). The integrand is smooth
+and $[0,t]$ is compact, so we may differentiate under the integral:
+\[
+\frac{\partial C}{\partial k_a}=\frac{D}{\VF}e^{-k_et}\chi(t),\qquad \chi(t)=\int_0^t(1-k_au)\,e^{-(k_a-k_e)u}\,du .
+\]
+$\chi(0)=0$ and $\chi'(t)=(1-k_at)e^{-(k_a-k_e)t}$, so $\chi$ increases on $[0,1/k_a]$ and decreases afterwards.
+Write $d=k_a-k_e>0$. Integrating by parts,
+\[
+\chi(t)=\frac{1-e^{-dt}}{d}-k_a\Big(\frac{1-e^{-dt}}{d^2}-\frac{te^{-dt}}{d}\Big).
+\]
+At $t=\Tm$ we have $e^{-d\Tm}=k_e/k_a$, so $1-e^{-d\Tm}=d/k_a$ and
+\[
+\chi(\Tm)=\frac1{k_a}-\frac1d+\frac{k_e\Tm}{d}=\frac{k_e}{k_a-k_e}\Big(\Tm-\frac1{k_a}\Big).
+\]
+Here $k_a\Tm=\frac{r\ln r}{r-1}>1$ for $r=k_a/k_e>1$, because $q(r)=r\ln r-r+1$ has $q(1)=0$ and $q'=\ln r>0$.
+So $\chi(\Tm)>0$. Since $\chi$ increases from $\chi(0)=0$ on $(0,1/k_a]$ and then decreases to $\chi(\Tm)>0$,
+$\chi>0$ on $(0,\Tm]$. Finally, $t_1\in(0,\Tm)$ is a simple root, so by the implicit function theorem
+$\partial t_1/\partial k_a=-(\partial C/\partial k_a)(t_1)/C'(t_1)<0$.
+\end{proof}
+
+\begin{remark}[What is missing for $t_2$]\label{rem:t2}
+As $t\to\infty$, $\chi(t)\to\frac1d-\frac{k_a}{d^2}=-k_e/(k_a-k_e)^2<0$. Since $\chi$ is strictly decreasing on $[1/k_a,\infty)$
+and $\chi(\Tm)>0$, $\chi$ has exactly one zero $t_z$, and $t_z>\Tm$. The same computation gives
+$\operatorname{sign}\partial t_2/\partial k_a=\operatorname{sign}\chi(t_2)$, because $C'(t_2)<0$.
+So \emph{$t_2$ decreases in $k_a$ exactly when $t_2>t_z$.} This is a checkable criterion, but we have no general proof.
+\end{remark}
+
+\begin{conjecture}\label{conj}
+For every $\varphi\in[\ell,u]$, $\kappa\mapsto t_2(\varphi,\kappa)$ is decreasing on $[\kappa_{\rm low}(\varphi),\infty)$.
+Checked numerically only for $\kappa\in[\kappa_{\rm low}(\varphi),1000]$: 0 violations on 41 slices of $\varphi$,
+for both pairs of limits \res{C}.
+\end{conjecture}
+
+\begin{theorem}[Exact extremes]\label{thm:extremes}
+Let the limits be $\ell<u$ (80/125 or 90/111.11). The bioequivalence region is
+\[
+\mathcal R=\{(\varphi,\kappa):\ \ell\le\varphi\le u,\ \ \ell\le\varphi\rho(\kappa)\le u\}.
+\]
+Let $\kappa_{\rm low}(\varphi)=\rho^{-1}(\ell/\varphi)$, which is unique by Proposition~\ref{prop:cmax}. Assume
+\begin{enumerate}[label=(A\arabic*)]
+\item $\kappa r_0>1$ on $\mathcal R$, that is, $e^{g(r_0)-1}<\ell/u$;
+\item $\ell\,\rho(\infty)\le u$;
+\item $\ell\,\Cmax^{\rm ref}>\Cmin$, so that $t_1$ and $t_2$ exist everywhere on $\mathcal R$ (there $\Cmax\ge\ell\,\Cmax^{\rm ref}$).
+\end{enumerate}
+Then:
+\begin{enumerate}[label=(\roman*)]
+\item $\displaystyle\max_{\mathcal R}t_1=\max_{\varphi\in[\ell,u]}t_1\big(\varphi,\kappa_{\rm low}(\varphi)\big)$, a one-dimensional problem;
+\item $\inf_{\mathcal R}t_1=0$, which is not attained (``instantaneous onset'');
+\item under Conjecture~\ref{conj}, $\displaystyle\max_{\mathcal R}t_2=\max_{\varphi\in[\ell,u]}t_2\big(\varphi,\kappa_{\rm low}(\varphi)\big)$;
+\item $\inf_{\mathcal R}t_2=\dfrac1{k_e}\ln\dfrac{\ell D}{\VF_0\Cmin}$, which is not attained. This part does not need the conjecture.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+First, $\kappa_{\rm low}$ is well defined: $\rho$ is continuous and strictly increasing from $0$ to $\rho(\infty)>1$, and
+$\ell/\varphi\in[\ell/u,1]$. The minimum of $\kappa$ over $\mathcal R$ is $\kappa_{\rm low}(u)$, attained at $(u,\kappa_{\rm low}(u))\in\mathcal R$;
+so $\kappa r_0>1$ on $\mathcal R$ if and only if $\rho(\kappa_{\rm low}(u))=\ell/u>\rho(1/r_0)=e^{g(r_0)-1}$, which is the stated form of (A1).
+Also $\ell\,\Cmax^{\rm ref}<\ell D/\VF_0$, so (A3) gives $\ell D/\VF_0>\Cmin$.
+
+(i) For $(\varphi,\kappa)\in\mathcal R$ we have $\kappa\ge\kappa_{\rm low}(\varphi)$, and every $(\varphi,\kappa')$ with
+$\kappa_{\rm low}(\varphi)\le\kappa'\le\kappa$ is in $\mathcal R$. Proposition~\ref{prop:ka} (valid there by (A1) and (A3)) gives
+$t_1(\varphi,\kappa)\le t_1(\varphi,\kappa_{\rm low}(\varphi))$, and $(\varphi,\kappa_{\rm low}(\varphi))\in\mathcal R$.
+The right-hand side is continuous in $\varphi$ ($\kappa_{\rm low}$ is continuous, and $t_1$ is continuous by the implicit
+function theorem since the root is simple), so on the compact interval $[\ell,u]$ the maximum is attained.
+
+(ii) By (A2), $(\ell,\kappa)\in\mathcal R$ for all $\kappa\ge\kappa_{\rm low}(\ell)$. As $\kappa\to\infty$,
+$C(t)\to L(t)=\frac{\ell D}{\VF_0}e^{-k_et}$ pointwise for $t>0$. Since $L(0)=\ell D/\VF_0>\Cmin$, for every small $\varepsilon>0$
+we have $L(\varepsilon)>\Cmin$, hence $C(\varepsilon)>\Cmin$ for all large $\kappa$. By Theorem~\ref{thm:roots}, $f>0$ exactly
+on $(t_1,t_2)$, so $t_1<\varepsilon$. And $t_1>0$ always, so the infimum $0$ is not attained.
+
+(iii) Same argument as (i), with Conjecture~\ref{conj} in place of Proposition~\ref{prop:ka}.
+
+(iv) Fix $(\varphi,\kappa)\in\mathcal R$, and write $P=\varphi D/\VF_0$ and $t_\infty(\varphi)=\frac1{k_e}\ln\frac{P}{\Cmin}$.
+
+\step{Lower bound}
+For $t>\Tm$ we have $e^{-(k_a-k_e)t}<k_e/k_a$, that is, $\frac{k_a}{k_a-k_e}\big(1-e^{-(k_a-k_e)t}\big)>1$, so
+\[
+C(t)=Pe^{-k_et}\,\frac{k_a}{k_a-k_e}\big(1-e^{-(k_a-k_e)t}\big)>Pe^{-k_et}.
+\]
+If $t_\infty(\varphi)>\Tm$, this gives $C(t_\infty)>Pe^{-k_et_\infty}=\Cmin$, so $t_\infty\in(t_1,t_2)$; if $t_\infty\le\Tm$, then
+$t_\infty<t_2$ anyway. Hence $t_2(\varphi,\kappa)>t_\infty(\varphi)\ge t_\infty(\ell)$.
+
+\step{Upper bound}
+By Proposition~\ref{prop:bracket},
+\[
+t_2<t_{\rm up}=\frac1{k_e}\ln\frac{A}{\Cmin}=t_\infty(\varphi)+\frac1{k_e}\ln\frac{k_a}{k_a-k_e},
+\]
+and the last term tends to $0$ as $\kappa\to\infty$.
+So $t_2(\ell,\kappa)\to t_\infty(\ell)$ as $\kappa\to\infty$ along $(\ell,\kappa)$, which lies in $\mathcal R$ by (A2).
+Together, $\inf_{\mathcal R}t_2=t_\infty(\ell)$, and it is not attained because the lower bound is strict.
+\end{proof}
+
+\note{Checks of the assumptions}
+Computed by hand from printed values: $\Cmax^{\rm ref}=7.9869$ \res{B} and $\rho(\infty)=1.1806$ \res{C}.
+\begin{itemize}
+\item 80--125\%: $e^{g(r_0)-1}=0.43<0.8/1.25=0.64$; $\;0.8\cdot1.1806=0.94\le1.25$; $\;0.8\cdot7.987=6.39>5$.
+\item 90--111.11\%: $0.43<0.9/1.1111=0.81$; $\;0.9\cdot1.1806=1.06\le1.1111$; $\;0.9\cdot7.987=7.19>5$.
+\end{itemize}
+
+\note{Numbers}
+Shifts relative to the reference ($t_1=31.5$\,min, $t_2=8.61$\,h) \res{C}:
+
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+Limits & Onset shift $t_1-t_1^{\rm ref}$ & Redosing shift $t_2-t_2^{\rm ref}$\\
+\midrule
+80--125\%    & $(-31.5,\ +172.2]$ min & $(-208.5,\ +369.3]$ min\\
+90--111.11\% & $(-31.5,\ +65.5]$ min  & $(-120.3,\ +175.1]$ min\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The upper ends of the $t_2$ column depend on Conjecture~\ref{conj}; the lower ends do not.
+Numerically, both maxima are at the corner $\varphi=u$, $\Cmax$ ratio $=\ell$ (this is observed, not proved). A grid scan up to $\kappa=10$ gave
+$-28.8$ to $+169.7$ min and $-199.8$ to $+368.2$ min: it misses the $\kappa\to\infty$ limits.
+
+%=====================================================================
+\section{Near the double root: how fast the window closes}\label{sec:double}
+
+\begin{proposition}[Window asymptotics]\label{prop:window}
+Fix $k_a>k_e$ and vary only the bioavailability (equivalently $\VF$), so that $\Cmax=\Cmin(1+\mu)$ with $\mu\downarrow0$
+(this is how \code{pk\_project.py} varies $\mu$ in Part D). Then
+\[
+t_2-t_1=2\sqrt{\frac{2\mu}{(1+\mu)\,k_ak_e}}\;\big(1+O(\mu)\big),
+\qquad \frac{d(t_2-t_1)}{d\mu}\sim\sqrt{\frac{2}{k_ak_e\,\mu}}\to\infty .
+\]
+\end{proposition}
+
+\begin{proof}
+Let $c(t)=C(t)/\Cmax$. It does not depend on the bioavailability, it is analytic, and by Lemma~\ref{lem:shape}
+$c(\Tm)=1$, $c'(\Tm)=0$ and $c''(\Tm)=-k_ak_e$. The roots of $f$ are the solutions of $1-c(t)=\eta$, where $\eta=\frac{\mu}{1+\mu}$.
+
+Near $s=0$, $1-c(\Tm+s)=\tfrac12k_ak_e\,s^2\,h(s)$ with $h$ analytic and $h(0)=1$, so $1-c(\Tm+s)=\tfrac12k_ak_e\,w(s)^2$
+with $w(s)=s\sqrt{h(s)}$ analytic, $w(0)=0$ and $w'(0)=1$. By the inverse function theorem $s=\sigma(w)=w+\beta w^2+\gamma w^3+\cdots$
+near $w=0$. The two roots near $\Tm$ have $w=\pm s_0$, where
+\[
+s_0=\sqrt{\frac{2\eta}{k_ak_e}}=\sqrt{\frac{2\mu}{(1+\mu)k_ak_e}} .
+\]
+For small $\mu$ these are $t_1$ and $t_2$, since by Theorem~\ref{thm:roots} there are only two roots. Hence
+\[
+t_2-t_1=\sigma(s_0)-\sigma(-s_0)=2s_0+2\gamma s_0^3+\cdots=2s_0\big(1+O(s_0^2)\big)=2s_0\big(1+O(\mu)\big):
+\]
+the even terms of $\sigma$, such as $\beta w^2$, cancel.
+
+The width $W=\sigma(s_0)-\sigma(-s_0)$ is an analytic function of $s_0$ with $dW/ds_0=2+O(s_0^2)$, and
+$ds_0/d\mu=\big(s_0\,k_ak_e(1+\mu)^2\big)^{-1}$, so
+\[
+\frac{dW}{d\mu}=\frac{2+O(\mu)}{s_0k_ak_e(1+\mu)^2}\sim\frac{2}{k_ak_e}\sqrt{\frac{k_ak_e}{2\mu}}=\sqrt{\frac{2}{k_ak_e\mu}}.
+\]
+\end{proof}
+
+The ratio of the computed width to the formula is $1.00000002$, $1.00012$ and $1.0123$ for $\mu=10^{-8},10^{-4},10^{-2}$ \res{D}.
+So the absolute condition number of the window is unbounded: when a dose barely reaches $\Cmin$,
+tiny formulation changes decide whether it works at all.
+
+%=====================================================================
+\section{Least squares: flip-flop, merging minimisers, rank deficiency}\label{sec:ls}
+
+\begin{proposition}[Hidden symmetry]\label{prop:sym}
+Set $B=Dk_a/\VF$, $m=\frac{k_a+k_e}2$ and $\delta=\frac{k_a-k_e}2$. Then
+\[
+C(t)=B\,\frac{e^{-k_et}-e^{-k_at}}{k_a-k_e}=B\,e^{-mt}\,\frac{\sinh(\delta t)}{\delta},
+\]
+which is an even, analytic function of $\delta$. Its value at $\delta=0$ is $Bte^{-mt}$.
+The swap $\delta\mapsto-\delta$ is exactly the flip-flop map $(k_a,k_e,\VF)\mapsto(k_e,k_a,\VF\,k_e/k_a)$.
+\end{proposition}
+
+\begin{proof}
+$e^{-k_et}-e^{-k_at}=e^{-mt}(e^{\delta t}-e^{-\delta t})=2e^{-mt}\sinh(\delta t)$, and
+$\sinh(\delta t)/\delta=t+\delta^2t^3/6+\cdots$. $B$ is invariant under the swap, since $Dk_a/\VF=Dk_e/(\VF k_e/k_a)$.
+\end{proof}
+
+\begin{theorem}[When the flip-flop pair merges]\label{thm:merge}
+Let $S(B,m,\delta)=\sum_i\big(C(t_i)-y_i\big)^2$. Let $(B^*,m^*)$ be a nondegenerate minimiser of $S(\cdot,\cdot,0)$ (the degenerate model $Bte^{-mt}$),
+with residuals $r_i=B^*t_ie^{-m^*t_i}-y_i$; nondegenerate means that the $2\times2$ Hessian of $S(\cdot,\cdot,0)$ at $(B^*,m^*)$
+is positive definite. Then $(B^*,m^*,0)$ is a stationary point of $S$. For small $|\delta|$ let $(B(\delta),m(\delta))$ be the
+local minimiser of $S(\cdot,\cdot,\delta)$ near $(B^*,m^*)$, and $p(\delta)=S(B(\delta),m(\delta),\delta)$ the local profile. Then
+\[
+p(\delta)=S(B^*,m^*,0)+c\,\delta^2+O(\delta^4),\qquad
+c=\frac{B^*}{3}\sum_i r_i\,t_i^3\,e^{-m^*t_i}.
+\]
+If $c>0$, $(B^*,m^*,0)$ is a strict local minimum of $S$, so a local minimum lies on the diagonal $k_a=k_e$:
+the two flip-flop minimisers have merged into a ``double minimum''.
+If $c<0$, it is a saddle point, so no local minimiser lies on the diagonal near $(B^*,m^*)$; by evenness, any minimiser
+with $\delta^*\neq0$ comes with its mirror image at $-\delta^*$. If $c=0$, the second-order test decides nothing.
+\end{theorem}
+
+\begin{proof}
+$S$ is even in $\delta$ (Proposition~\ref{prop:sym}). So every odd-order $\delta$-derivative vanishes at $\delta=0$, including
+$S_\delta$, $S_{\delta B}$ and $S_{\delta m}$; and $S_B=S_m=0$ at $(B^*,m^*,0)$ by minimality. The Hessian at $(B^*,m^*,0)$ is therefore
+block-diagonal. By the implicit function theorem (nondegeneracy) $(B(\delta),m(\delta))$ is smooth, and it is even in $\delta$, so $p$ is even.
+Because the cross terms vanish, $p''(0)=S_{\delta\delta}$, so the profile has second-order coefficient $\frac12S_{\delta\delta}$,
+and the next term is $O(\delta^4)$. With a block-diagonal Hessian, $(B^*,m^*,0)$ is a strict local minimum if $S_{\delta\delta}>0$
+and a saddle if $S_{\delta\delta}<0$.
+Since $\partial C/\partial\delta=0$ and $\partial^2C/\partial\delta^2=Be^{-mt}t^3/3$ at $\delta=0$,
+\[
+\tfrac12S_{\delta\delta}=\sum_i\Big[\big(\partial_\delta C_i\big)^2+r_i\,\partial^2_\delta C_i\Big]=\frac{B^*}3\sum_ir_it_i^3e^{-m^*t_i}.
+\]
+\end{proof}
+
+\note{Numbers}
+\begin{itemize}
+\item Vietnamese diacerein data: $c=19.53$ (ARTREIL) and $13.99$ (artrodar), both positive, so the pair has merged.
+The directly computed profiles give $19.54$ and $14.00$ (Figure~8) \res{G}.
+\item Theoph data: $c=-2257.5<0$, so the diagonal is a saddle (SSE $470.85$ there, against $274.45$ at the flip-flop pair).
+This is why Part A has two separate minimisers.
+\end{itemize}
+The same criterion explains both datasets. Note that $c$ lives entirely in the residual term $\sum r_i\,\partial^2C_i$,
+which is exactly the term Gauss--Newton discards.
+
+\begin{proposition}[Exact rank deficiency at $k_a=k_e$]\label{prop:rank}
+In the parameters $(k_a,k_e,\VF)$, at any point with $k_a=k_e$,
+\[
+J_{k_a}-J_{k_e}+\frac{\VF}{k_a}\,J_{\VF}=0 .
+\]
+So $J$ has rank at most 2, $J^\top J$ is singular, and the Gauss--Newton normal equations are singular.
+In $(B,m,\delta)$ coordinates this is simply $J_\delta=0$.
+\end{proposition}
+
+\begin{proof}
+Write $C=\frac{D}{\VF}k_a\Phi(k_a,k_e,t)$ with $\Phi=\frac{e^{-k_et}-e^{-k_at}}{k_a-k_e}$, extended by $\Phi=te^{-kt}$ at $k_a=k_e=k$;
+$\Phi$ is analytic and symmetric in $(k_a,k_e)$.
+Then $\partial_{k_a}\Phi=\partial_{k_e}\Phi$ on the diagonal, so $J_{k_a}-J_{k_e}=\frac{D}{\VF}\Phi=C/k_a$, while $J_{\VF}=-C/\VF$.
+\end{proof}
+
+At the Vietnamese fits the relative residual of this identity is about $10^{-7}$ and $\operatorname{cond}(J)\approx3\cdot10^9$ \res{G}.
+
+\begin{proposition}[Cancellation-free Jacobian]\label{prop:jac}
+With $x=(k_a-k_e)t$, $\psi(x)=(1-e^{-x})/x$ (with $\psi(0)=1$) and $\omega=t\,\psi(x)$
+(this $\psi$ is unrelated to $\chi$ in Proposition~\ref{prop:ka}),
+\[
+\frac{\partial C}{\partial k_a}=\frac{D}{\VF}e^{-k_et}\big(\omega+k_at^2\psi'(x)\big),\qquad
+\frac{\partial C}{\partial k_e}=-\frac{D}{\VF}k_ae^{-k_et}\big(t\omega+t^2\psi'(x)\big).
+\]
+Here $\psi'(x)=\sum_{n\ge1}(-1)^n\frac{n\,x^{n-1}}{(n+1)!}$ is evaluated by its series for $|x|<\tfrac12$ and by the closed form
+$\psi'(x)=\big((1+x)e^{-x}-1\big)/x^2$ otherwise. These formulas contain no division by $k_a-k_e$, so they stay accurate at and near $k_a=k_e$.
+\end{proposition}
+
+\begin{proof}[Proof of Proposition~\ref{prop:jac}]
+$C=\frac{D}{\VF}k_ae^{-k_et}\omega$ and $\partial\omega/\partial(k_a-k_e)=t^2\psi'(x)$; apply the product rule
+(at fixed $k_a$, increasing $k_e$ decreases $k_a-k_e$).
+The series is the termwise derivative of $\psi(x)=\sum_{n\ge0}(-x)^n/(n+1)!$.
+\end{proof}
+
+\begin{remark*}
+The textbook Jacobian divides by $(k_a-k_e)^2$. A rough floating-point estimate (a heuristic, not proved here) is that its relative error
+grows like $\varepsilon_{\rm mach}/x^2$ with $x=(k_a-k_e)t$. This is consistent with Levenberg--Marquardt failing to converge with it for artrodar,
+where the fit has $|k_a-k_e|\approx10^{-8}$ \res{G}.
+\end{remark*}
+
+%=====================================================================
+\section{A generic calibrated to published ratios}\label{sec:calib}
+
+\begin{proposition}[Inverse problem]\label{prop:calib}
+Given published geometric-mean ratios $R_{\rm AUC}$ and $R_{\rm C}$ with $R_{\rm C}/R_{\rm AUC}<\rho(\infty)$, there is a unique
+generic $(\varphi,\kappa)$ with these ratios: $\varphi=R_{\rm AUC}$ and $\kappa=\rho^{-1}(R_{\rm C}/R_{\rm AUC})$.
+$\kappa$ is the unique root of a strictly increasing function, found by bracketed root-finding (Brent) in $\ln\kappa$.
+\end{proposition}
+
+\begin{proof}
+By Proposition~\ref{prop:cmax}, the AUC ratio is $\varphi$, so $\varphi=R_{\rm AUC}$. Then $\rho(\kappa)=R_{\rm C}/R_{\rm AUC}$, and
+$\rho$ is continuous and strictly increasing from $0$ to $\rho(\infty)$ on $(0,\infty)$ (including $\kappa r_0\le1$, by the
+Remark after the standing notation), so this equation has exactly one solution.
+\end{proof}
+
+With the Vietnamese diacerein ratios ($R_{\rm AUC}=1.0128$, $R_{\rm C}=0.9800$) and the theophylline reference
+$(k_a^0,k_e)$ we get $\kappa=0.7744$. The model then gives a $\Tm$ ratio of $1.198$; the published diacerein value is $3.11/2.57=1.210$.
+For a theophylline generic with these ratios, onset is $8.8$\,min later and redosing $22$\,min later \res{H}.
+
+\begin{remark*}[This is not a validation for diacerein]
+The predicted $\Tm$ ratio depends on $r_0=k_a^0/k_e$, and here $r_0$ is the theophylline value. The diacerein data have their own
+$r_0$; their one-compartment fits even give $k_a\approx k_e$ \res{G}. So the closeness of $1.198$ and $1.210$ compares two
+different drugs and should not be read as a check of the model on the diacerein data. With diacerein's own reference fits the same equation gives
+$\kappa=0.9369$ and $\Tm$ ratio $1.033$ (Bateman fit, $k_a=k_e$), or $\kappa=0.9189$ and ratio $1.048$ (lag model) \res{H}. Under this model,
+the published AUC and $\Cmax$ ratios account for only $3$--$5\%$ of the observed $21\%$ difference in $\Tm$.
+\end{remark*}
