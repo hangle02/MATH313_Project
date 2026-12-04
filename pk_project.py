@@ -1,17 +1,21 @@
 """
 MATH313 group project — Numerical analysis of therapeutic dosing windows.
 
-Runs every experiment of the project and writes
-  results.txt          all numbers quoted in the report / poster
-  figures/*.png        all plots
+Runs every experiment of the project (Parts A-H) and writes
+  results.txt               all numbers quoted in the report / poster
+  figures/*.png, *.pdf      all plots (PNG 300 dpi for slides, PDF vector for the poster)
 
 Usage (from this folder):
-  python3 -m venv .venv && .venv/bin/pip install numpy scipy matplotlib
+  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
   .venv/bin/python pk_project.py
 
-Data: data/theoph.csv = R dataset `Theoph` (Boeckmann, Sheiner & Beal 1994):
-12 adults, single oral 320 mg dose of theophylline, 11 blood samples each.
-Dose column is mg/kg, concentration mg/L, time hours.
+Data:
+  data/theoph.csv       R dataset `Theoph` (Boeckmann, Sheiner & Beal 1994):
+                        12 adults, single oral dose of theophylline, 11 samples each.
+                        Dose mg/kg, concentration mg/L, time h.
+  data/diacerein_vn.csv Mean (SD) rhein concentrations, ARTREIL (Davipharm, VN) vs
+                        artrodar, 14 Vietnamese volunteers (Nguyen et al. 2017, Table 3).
+                        Concentration ug/mL (= mg/L), time h.
 """
 import math
 import os
@@ -30,6 +34,28 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FIG = os.path.join(HERE, "figures")
 os.makedirs(FIG, exist_ok=True)
 OUT = open(os.path.join(HERE, "results.txt"), "w")
+
+# One consistent, colour-blind-safe style for every figure (Okabe-Ito palette).
+# Fonts are sized so that a 12-inch-wide figure printed ~35 cm wide on the
+# poster gives ~18-20 pt text.
+OKABE_ITO = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#F0E442", "#000000"]
+plt.rcParams.update({
+    "font.size": 15, "axes.titlesize": 16, "axes.labelsize": 15,
+    "xtick.labelsize": 13, "ytick.labelsize": 13, "legend.fontsize": 12,
+    "lines.linewidth": 2.0, "lines.markersize": 5,
+    "axes.prop_cycle": matplotlib.cycler(color=OKABE_ITO),
+    "axes.grid": True, "grid.alpha": 0.25,
+    "axes.spines.top": False, "axes.spines.right": False,
+    "savefig.bbox": "tight", "pdf.fonttype": 42,
+})
+
+
+def save(fig, name):
+    """Save a figure as PNG (300 dpi) and as vector PDF for the poster."""
+    fig.tight_layout()
+    fig.savefig(os.path.join(FIG, name + ".png"), dpi=300)
+    fig.savefig(os.path.join(FIG, name + ".pdf"))
+    plt.close(fig)
 
 
 def say(*args):
@@ -100,6 +126,42 @@ def jacobian(t, D, ka, ke, Vf):
     return np.column_stack([dka, dke, dVf])
 
 
+def _dpsi(x):
+    """psi'(x) for psi(x) = (1 - e^{-x})/x, without cancellation.
+    Direct formula (e^{-x}(1+x) - 1)/x^2 for |x| >= 0.5, Taylor series
+    psi'(x) = sum_{n>=1} (-1)^n n x^{n-1}/(n+1)!  for |x| < 0.5."""
+    x = np.asarray(x, float)
+    out = np.empty_like(x)
+    big = np.abs(x) >= 0.5
+    xb = x[big]
+    out[big] = (np.exp(-xb) * (1 + xb) - 1) / xb**2
+    xs = x[~big]
+    s, term = np.zeros_like(xs), np.ones_like(xs)   # term = x^{n-1}
+    for n in range(1, 25):
+        s += (-1) ** n * n * term / math.factorial(n + 1)
+        term = term * xs
+    out[~big] = s
+    return out
+
+
+def jacobian_stable(t, D, ka, ke, Vf):
+    """Cancellation-free Jacobian, valid also at ka = ke.
+    Write C = (D/Vf) ka e^{-ke t} phi,  phi = t psi(dk t),  dk = ka - ke.  Then
+      dC/dka = (D/Vf) e^{-ke t} (phi + ka t^2 psi'(dk t))
+      dC/dke = (D/Vf) ka e^{-ke t} (-t phi - t^2 psi'(dk t))
+    The textbook form `jacobian` divides by (ka-ke)^2 and loses all accuracy
+    as ka -> ke."""
+    t = np.asarray(t, float)
+    s, E1, dk = D / Vf, np.exp(-ke * t), ka - ke
+    x = dk * t
+    psi = np.where(np.abs(x) > 0, -np.expm1(-x) / np.where(x == 0, 1, x), 1.0)
+    phi, dphi = t * psi, t**2 * _dpsi(x)
+    dka = s * E1 * (phi + ka * dphi)
+    dke = s * ka * E1 * (-t * phi - dphi)
+    dVf = -conc(t, D, ka, ke, Vf) / Vf
+    return np.column_stack([dka, dke, dVf])
+
+
 # --------------------------------------------------------------------------
 # Data
 # --------------------------------------------------------------------------
@@ -120,42 +182,52 @@ def initial_guess(t, c, D):
     return np.array([1.5, ke, D.mean() / math.exp(lnB)])
 
 
-def residual(theta, t, c, D):
-    return conc(t, D, *theta) - c
+def residual(theta, t, c, D, model=None):
+    return (model or conc)(t, D, *theta) - c
 
 
-def gauss_newton(theta0, t, c, D, maxit=50, tol=1e-10):
-    """Sauer Sec. 4.5. Each step solves the linearised LS problem by QR."""
+def gauss_newton(theta0, t, c, D, maxit=50, tol=1e-10, model=None, jac=None):
+    """Sauer Sec. 4.5. Each step solves the linearised LS problem by QR.
+    `model`/`jac` default to the Bateman model and its textbook Jacobian."""
+    jac = jac or jacobian
     th = np.array(theta0, float)
-    sse = [float(np.sum(residual(th, t, c, D) ** 2))]
+    sse = [float(np.sum(residual(th, t, c, D, model) ** 2))]
     for _ in range(maxit):
-        r = residual(th, t, c, D)
-        J = jacobian(t, D, *th)
+        r = residual(th, t, c, D, model)
+        J = jac(t, D, *th)
         Q, R = np.linalg.qr(J)
-        step = np.linalg.solve(R, -Q.T @ r)
+        try:
+            step = np.linalg.solve(R, -Q.T @ r)
+        except np.linalg.LinAlgError:          # R exactly singular
+            sse.append(float("nan"))
+            return th, sse, False
         th = th + step
         if not np.all(np.isfinite(th)) or np.any(th <= 0):
             sse.append(float("nan"))
             return th, sse, False
-        sse.append(float(np.sum(residual(th, t, c, D) ** 2)))
+        sse.append(float(np.sum(residual(th, t, c, D, model) ** 2)))
         if np.linalg.norm(step) < tol * (1 + np.linalg.norm(th)):
             return th, sse, True
     return th, sse, False
 
 
-def levenberg_marquardt(theta0, t, c, D, maxit=200, tol=1e-10, lam=1e-2):
+def levenberg_marquardt(theta0, t, c, D, maxit=200, tol=1e-10, lam=1e-2, model=None, jac=None):
     """Sauer Sec. 4.5: (J^T J + lam diag(J^T J)) step = -J^T r, adaptive lam."""
+    jac = jac or jacobian
     th = np.array(theta0, float)
-    r = residual(th, t, c, D)
+    r = residual(th, t, c, D, model)
     sse = [float(r @ r)]
     for _ in range(maxit):
-        J = jacobian(t, D, *th)
+        J = jac(t, D, *th)
         JTJ, g = J.T @ J, J.T @ r
         while True:
-            step = np.linalg.solve(JTJ + lam * np.diag(np.diag(JTJ)), -g)
+            try:
+                step = np.linalg.solve(JTJ + lam * np.diag(np.diag(JTJ)), -g)
+            except np.linalg.LinAlgError:
+                step = np.full_like(th, np.nan)
             trial = th + step
             if np.all(trial > 0) and np.all(np.isfinite(trial)):
-                r_new = residual(trial, t, c, D)
+                r_new = residual(trial, t, c, D, model)
                 if r_new @ r_new < r @ r:
                     break
             lam *= 10
@@ -234,16 +306,14 @@ ax[0].axhline(C_MIN, color="C2", ls="--", label=f"$C_{{min}}$ = {C_MIN:g} mg/L")
 ax[0].axhline(C_TOX, color="C3", ls="--", label=f"$C_{{tox}}$ = {C_TOX:g} mg/L")
 ax[0].set(xlabel="time after dose (h)", ylabel="plasma concentration (mg/L)",
           title="Theophylline, 12 patients (grey) and fitted model", ylim=(0, 22))
-ax[0].legend(fontsize=8)
+ax[0].legend()
 ax[1].semilogy(sse_gn, "o-", label="Gauss-Newton (good start)")
 ax[1].semilogy(sse_lm, "s-", label="Levenberg-Marquardt (good start)")
 ax[1].semilogy([s if np.isfinite(s) else np.nan for s in sse_gn_bad], "x--", label="Gauss-Newton (poor start)")
 ax[1].semilogy(sse_lm_bad, "d--", label="Levenberg-Marquardt (poor start)")
 ax[1].set(xlabel="iteration", ylabel="sum of squared residuals", title="Parameter estimation convergence")
-ax[1].legend(fontsize=8)
-fig.tight_layout()
-fig.savefig(os.path.join(FIG, "fig1_data_and_fit.png"), dpi=200)
-plt.close(fig)
+ax[1].legend()
+save(fig, "fig1_data_and_fit")
 
 
 # ==========================================================================
@@ -283,7 +353,9 @@ def run_all(which):
     r, h, n = rf.secant(f, *xs, tol=TOL); res["Secant"] = (h, n)
     r, h, n, kinds = rf.brent(f, *br, tol=TOL); res["Brent"] = (h, n)
     r, h, n = rf.newton(f, df, x0, tol=TOL); res["Newton"] = (h, n)
-    say(f"\n[{which}] start: bracket {tuple(round(b, 4) for b in br)}, x0={x0}, secant {xs}; Brent steps {kinds}")
+    r, h, n, skinds = rf.newton_safe(f, df, *br, x0=x0, tol=TOL); res["Safe Newton"] = (h, n)
+    say(f"\n[{which}] start: bracket {tuple(round(b, 4) for b in br)}, x0={x0}, secant {xs}; Brent steps {kinds}; "
+        f"safeguarded-Newton steps {skinds}")
     say(f"  {'method':12s} {'iters to |e|<1e-12':>18s} {'f-evals':>8s} {'final |e|':>11s}  observed order p (last values)")
     for name, (h, n) in res.items():
         e = rf.errors(h, root)
@@ -310,13 +382,12 @@ fig, ax = plt.subplots(1, 2, figsize=(12, 4.5))
 for a, (res, root, ttl) in zip(ax, [(res_t1, T1, "onset time $t_1$"), (res_t2, T2, "redosing time $t_2$")]):
     for name, (h, n) in res.items():
         e = np.maximum(rf.errors(h, root), 1e-17)
-        a.semilogy(range(len(e)), e, "o-", ms=3, label=name)
+        style = dict(ls="--", marker="s", ms=7, mfc="none", zorder=3) if name == "Safe Newton" else dict(marker="o", ms=4)
+        a.semilogy(range(len(e)), e, label=name, **style)
     a.axhline(TOL, color="k", lw=0.6, ls=":")
     a.set(xlabel="iteration k", ylabel="$|t_k - t^*|$ (h)", title=f"Convergence history, {ttl}", ylim=(1e-17, 1e2))
-    a.legend(fontsize=8)
-fig.tight_layout()
-fig.savefig(os.path.join(FIG, "fig2_convergence.png"), dpi=200)
-plt.close(fig)
+    a.legend()
+save(fig, "fig2_convergence")
 
 # Newton 'basins' on the real line: which root does each start converge to?
 t0s = np.linspace(0.0, 30.0, 3001)
@@ -346,6 +417,61 @@ with np.errstate(all="ignore"):
     x1 = x - f(x) / df(x)
 say(f"  example: t0 = 1.05*Tmax = {x:.3f} h -> t1 = {x1:.2f} h (first step overshoots)")
 
+# --- Our analysis: provable convergence regions for Newton ------------------
+# C'' = 0  <=>  ka^2 e^{-ka t} = ke^2 e^{-ke t}  <=>  t = 2 ln(ka/ke)/(ka-ke) = 2 Tmax.
+# So f is concave on (0, 2Tmax) and convex on (2Tmax, inf).  Fourier's condition
+# f(t0) f''(t0) > 0 then gives monotone convergence of Newton
+#   to t1 from every t0 in [0, t1]   (f < 0, f'' < 0, f increasing), and
+#   to t2 from every t0 in [2Tmax, t2] (f > 0, f'' > 0, f decreasing).
+# From t0 > t2 the first step lands left of t2.  If it lands in [2Tmax, t2]
+# the iteration then converges to t2; if it lands left of Tmax it can never
+# reach t2.  The basin boundary therefore lies between the solutions of
+# N(t0) = 2Tmax and N(t0) = Tmax, where N(t) = t - f(t)/f'(t).
+header("PART B2. Newton: provable convergence regions and a safeguarded variant (our analysis)")
+T_INFL = 2 * T_REF
+say(f"inflection point 2*Tmax = {T_INFL:.6f} h;  C''(2*Tmax) = {d2conc(T_INFL, D, KA, KE, VF):.2e} (should be 0)")
+
+
+def newton_monotone_to(t0s_, root):
+    ok = 0
+    for t0 in t0s_:
+        _, h, _ = rf.newton(f, df, float(t0), tol=1e-14, maxit=100)
+        ok += bool(np.all(np.diff(h) >= -1e-13) and abs(h[-1] - root) < 1e-10)
+    return ok
+
+
+n_chk = 201
+say(f"Newton from t0 in [0, t1]       : {newton_monotone_to(np.linspace(0, T1, n_chk), T1)}/{n_chk} starts "
+    f"increase monotonically to t1")
+say(f"Newton from t0 in [2Tmax, t2]   : {newton_monotone_to(np.linspace(T_INFL, T2, n_chk), T2)}/{n_chk} starts "
+    f"increase monotonically to t2")
+N_map = lambda t: t - f(t) / df(t)
+tA, _, _, _ = rf.brent(lambda t: N_map(t) - T_INFL, T2 + 1e-6, 60.0, tol=1e-12)
+tB, _, _, _ = rf.brent(lambda t: N_map(t) - T_REF, T2 + 1e-6, 60.0, tol=1e-12)
+beyond = t0s[(t0s > T2) & (outcome != 2)]
+say(f"starts t0 > t2: N(t0) = 2Tmax at t0 = {tA:.4f} h, N(t0) = Tmax at t0 = {tB:.4f} h")
+say(f"  -> every t0 in (t2, {tA:.3f}] converges to t2; no t0 >= {tB:.3f} does.")
+say(f"  observed boundary in the 3001-point scan: first failing start = {beyond.min():.3f} h "
+    f"(inside [{tA:.3f}, {tB:.3f}])")
+
+# Safeguarded Newton with brackets known in closed form:
+#   [0, Tmax] for t1;  [Tmax, t_up] for t2, t_up = ln(A/Cmin)/ke, because
+#   C(t) <= A e^{-ke t} gives f(t_up) < 0.
+T_UP = math.log(A_coef / C_MIN) / KE
+say(f"closed-form bracket for t2: [Tmax, ln(A/Cmin)/ke] = [{T_REF:.4f}, {T_UP:.6f}] h, f(t_up) = {f(T_UP):.2e} < 0")
+say(f"  (t_up - t2 = {T_UP - T2:.2e} h: once e^(-ka t) is negligible, ln(A/Cmin)/ke is itself an excellent "
+    f"approximation of t2)")
+safe_out, safe_its = [], []
+for t0 in t0s:
+    br = (0.0, T_REF) if t0 < T_REF else (T_REF, T_UP)
+    tgt = T1 if t0 < T_REF else T2
+    r, h, n, _ = rf.newton_safe(f, df, *br, x0=float(t0), tol=1e-12)
+    safe_out.append(abs(r - tgt) < 1e-10)
+    safe_its.append(len(h) - 1)
+say(f"safeguarded Newton from the same 3001 starts (bracket chosen by t0 < Tmax or not): "
+    f"{100*np.mean(safe_out):.1f}% converge to the intended root, "
+    f"iterations median {int(np.median(safe_its))}, max {max(safe_its)}")
+
 fig, ax = plt.subplots(figsize=(10, 4))
 ax.plot(tt, conc(tt, D, KA, KE, VF) - C_MIN, "k", lw=2, label="$f(t) = C(t) - C_{min}$")
 ax.axhline(0, color="0.5", lw=0.8)
@@ -353,12 +479,15 @@ cols = {1: "C2", 2: "C0", 3: "C3"}
 labels = {1: "Newton converges to $t_1$", 2: "Newton converges to $t_2$", 3: "Newton fails"}
 for code in (1, 2, 3):
     m = outcome == code
-    ax.scatter(t0s[m], np.full(m.sum(), -6.5), c=cols[code], s=6, marker="|", label=labels[code])
+    ax.scatter(t0s[m], np.full(m.sum(), -6.5), c=cols[code], s=40, marker="|", label=labels[code])
+for xv in (T_INFL, tA, tB):
+    ax.axvline(xv, color="0.4", ls=":", lw=1.2)
+ax.axvspan(tA, tB, color="0.85", zorder=0)
+ax.text(T_INFL, -4.6, " $2T_{max}$", color="0.3")
+ax.text(0.5 * (tA + tB), -4.6, "proven\nboundary", color="0.3", ha="center", fontsize=11)
 ax.set(xlim=(0, 25), xlabel="initial guess $t_0$ (h)", ylabel="mg/L", title="Where Newton's method goes, by starting point")
-ax.legend(fontsize=8, loc="upper right")
-fig.tight_layout()
-fig.savefig(os.path.join(FIG, "fig3_newton_basins.png"), dpi=200)
-plt.close(fig)
+ax.legend(loc="upper right")
+save(fig, "fig3_newton_basins")
 
 
 # ==========================================================================
@@ -419,6 +548,58 @@ say(f"With the tighter NTI limits [90%,111.11%]:")
 say(f"  onset shift : {np.nanmin(dT1[NTI]):+.1f} to {np.nanmax(dT1[NTI]):+.1f} min;  redosing shift: "
     f"{np.nanmin(dT2[NTI]):+.1f} to {np.nanmax(dT2[NTI]):+.1f} min")
 
+# --- Our analysis: exact extremes over the BE region by 1-D root-finding ------
+# Prop. 1  Cmax is strictly increasing in ka, from 0 (ka -> 0) to D/(V/F) (ka -> inf):
+#          Cmax = (D/(V/F)) exp(-g(r)), r = ka/ke, g(r) = ln r/(r-1) strictly decreasing.
+# Prop. 2  dt1/dF < 0 and dt2/dF > 0   (C is proportional to F; C' > 0 at t1, < 0 at t2).
+# Prop. 3  dt1/dka < 0 for ka > ke:  dC/dka = (D/(V/F)) e^{-ke t} psi(t) with
+#          psi(t) = int_0^t (1 - ka u) e^{-(ka-ke)u} du, psi' > 0 on (0,1/ka), < 0 after,
+#          and psi(Tmax) = ke/(ka-ke) (Tmax - 1/ka) > 0 because ka*Tmax = r ln r/(r-1) > 1.
+#          Hence dC/dka > 0 on (0, Tmax] and dt1/dka = -(dC/dka)/C'(t1) < 0.
+# (t2 is decreasing in ka on the whole BE region: checked numerically below, no proof yet.)
+# Consequence: in the (F, ka) plane the BE region is
+#     lo <= F <= hi,   ka_low(F) <= ka <= ka_high(F),   ka_low(F) = h^{-1}(lo/F),
+# where h = Cmax ratio at F = 1.  The largest t1 and t2 lie on the lower curve
+# ka = ka_low(F); the smallest are reached as ka -> inf (allowed when F*h(inf) <= hi):
+#     inf t1 = 0  (instant onset),   inf t2 = ln(lo D/((V/F) Cmin))/ke  (closed form).
+# So a 2-D grid scan becomes a few 1-D root-finding / maximisation problems.
+say("\nExact extremes over the BE region (our reduction to 1-D problems):")
+h_ratio = lambda kr: cmax(D, KA * kr, KE, VF) / CMAX_REF
+H_INF = (D / VF) / CMAX_REF
+krs_chk = np.logspace(-3, 4, 400)
+say(f"  Prop. 1 check: Cmax ratio strictly increasing on ka ratio in [1e-3, 1e4]: "
+    f"{bool(np.all(np.diff([h_ratio(k) for k in krs_chk]) > 0))};  limit h(inf) = D/(V/F)/Cmax_ref = {H_INF:.4f}")
+
+
+def kr_for_cmax_ratio(target):
+    """Solve h(kr) = target for the ka ratio (root-finding in log kr, our Brent)."""
+    r, _, _, _ = rf.brent(lambda u: h_ratio(math.exp(u)) - target, math.log(1e-4), math.log(1e4), tol=1e-13)
+    return math.exp(r)
+
+
+EXACT = {}
+for lab, lo, hi in [("80-125%", 0.80, 1.25), ("90-111.11%", 0.90, 1 / 0.90)]:
+    on_low = lambda F, i: roots_for(F, kr_for_cmax_ratio(lo / F))[i]
+    F1, t1_sup = rf.golden_max(lambda F: on_low(F, 0), lo, hi, tol=1e-9)
+    F2, t2_sup = rf.golden_max(lambda F: on_low(F, 1), lo, hi, tol=1e-9)
+    for Fe in (lo, hi):          # golden section on [lo, hi] may sit at an end point
+        if on_low(Fe, 0) > t1_sup: F1, t1_sup = Fe, on_low(Fe, 0)
+        if on_low(Fe, 1) > t2_sup: F2, t2_sup = Fe, on_low(Fe, 1)
+    t2_inf = math.log(lo * D / (VF * C_MIN)) / KE
+    # numerical check of the (unproved) monotonicity of t2 in ka inside the region
+    viol = 0
+    for F in np.linspace(lo, hi, 41):
+        k0 = kr_for_cmax_ratio(lo / F)
+        ks = np.logspace(math.log10(k0), 3, 150)          # the whole ray kappa >= kappa_low(F)
+        viol += int(np.any(np.diff([roots_for(F, k)[1] for k in ks]) > 1e-12))
+    EXACT[lab] = ((-T1 * 60, (t1_sup - T1) * 60), ((t2_inf - T2) * 60, (t2_sup - T2) * 60))
+    say(f"  [{lab}] onset shift   in ({-T1*60:+.1f}, {(t1_sup-T1)*60:+.1f}] min   "
+        f"(max at F = {F1:.4f}, ka ratio = {kr_for_cmax_ratio(lo/F1):.4f}; the lower end = instant onset, ka -> inf)")
+    say(f"  [{lab}] redosing shift in ({(t2_inf-T2)*60:+.1f}, {(t2_sup-T2)*60:+.1f}] min   "
+        f"(max at F = {F2:.4f}; the lower end at F = {lo:.2f}, ka -> inf, closed form)")
+    say(f"  [{lab}] F-slices where t2 is not decreasing in ka on [ka_low(F), 1000*ka_ref]: {viol}/41")
+say("  (compare the grid scan above, which stops at ka ratio 10 and so misses the ka -> inf limits)")
+
 # Three illustrative generics
 say("\nIllustrative products (hypothetical generics built from the reference):")
 say(f"  {'product':34s} {'F':>5s} {'ka':>6s} {'Tmax':>6s} {'Cmax':>6s} {'Cmax%':>6s} {'AUC%':>5s} {'t1(min)':>8s} {'t2(h)':>7s} {'window(h)':>9s}  BE?")
@@ -446,9 +627,7 @@ for a, Z, ttl in [(ax[0], dT1, "onset shift $t_1 - t_1^{ref}$ (min)"), (ax[1], d
     fig.colorbar(im, ax=a)
     a.set(xlabel="F ratio (generic / reference) = AUC ratio", ylabel="$k_a$ ratio (generic / reference)", title=ttl, yscale="log")
 fig.suptitle("Solid: 80-125% bioequivalence region; dashed: 90-111% (NTI) region; stars: example products")
-fig.tight_layout()
-fig.savefig(os.path.join(FIG, "fig4_bioequivalence_map.png"), dpi=200)
-plt.close(fig)
+save(fig, "fig4_bioequivalence_map")
 
 
 # ==========================================================================
@@ -488,19 +667,24 @@ for mg in margins:
 slope = np.polyfit(np.log(margins[:20]), np.log(widths[:20]), 1)[0]
 say(f"window width t2-t1 vs relative margin (Cmax-Cmin)/Cmin: log-log slope = {slope:.4f} (theory 0.5)")
 say("  -> d(width)/d(margin) ~ margin^(-1/2) -> condition number unbounded as margin -> 0")
+# Our asymptotic formula: C''(Tmax) = -ka ke Cmax, so with Cmax = Cmin (1 + mu)
+#   t2 - t1 ~ 2 sqrt(2 (Cmax - Cmin) / (ka ke Cmax)) = 2 sqrt(2 mu / ((1 + mu) ka ke)).
+for mg in (1e-8, 1e-4, 1e-2):
+    i = int(np.argmin(abs(margins - mg)))
+    pred = 2 * math.sqrt(2 * margins[i] / ((1 + margins[i]) * KA * KE))
+    say(f"  margin {margins[i]:.0e}: window {widths[i]:.6e} h, asymptotic 2*sqrt(2 mu/((1+mu) ka ke)) = {pred:.6e} h, "
+        f"ratio {widths[i]/pred:.8f}")
 
 fig, ax = plt.subplots(1, 2, figsize=(12, 4.5))
 ax[0].semilogy(np.maximum(e_std[:40], 1e-17), "o-", label="Newton, m = 1 (linear, ratio -> 1/2)")
 ax[0].semilogy(np.maximum(e_mod[:12], 1e-17), "s-", label="modified Newton, m = 2")
 ax[0].axhline(math.sqrt(rf.EPS), color="k", ls=":", lw=0.8, label=r"$\sqrt{\epsilon_{mach}}$")
 ax[0].set(xlabel="iteration k", ylabel="$|t_k - T_{max}|$", title="Double root: Newton vs modified Newton")
-ax[0].legend(fontsize=8)
+ax[0].legend()
 ax[1].loglog(margins, widths, "o-")
 ax[1].set(xlabel="relative margin $(C_{max}-C_{min})/C_{min}$", ylabel="therapeutic window $t_2 - t_1$ (h)",
           title=f"Window collapses like (margin)$^{{1/2}}$ (fitted slope {slope:.3f})")
-fig.tight_layout()
-fig.savefig(os.path.join(FIG, "fig5_double_root.png"), dpi=200)
-plt.close(fig)
+save(fig, "fig5_double_root")
 
 
 # ==========================================================================
@@ -533,10 +717,8 @@ ax.loglog(dks, np.maximum(err_naive, 1e-17), "o-", label="naive Bateman formula"
 ax.loglog(dks, err_stable, "s-", label="expm1 (cancellation-free) formula")
 ax.loglog(dks, rf.EPS / (dks * t_eval), "k:", label=r"$\epsilon_{mach}/(\Delta k\, t)$")
 ax.set(xlabel="$k_a - k_e$ (1/h)", ylabel="relative error of C(4 h)", title="Loss of significance near $k_a = k_e$")
-ax.legend(fontsize=8)
-fig.tight_layout()
-fig.savefig(os.path.join(FIG, "fig6_cancellation.png"), dpi=200)
-plt.close(fig)
+ax.legend()
+save(fig, "fig6_cancellation")
 
 
 # ==========================================================================
@@ -580,18 +762,180 @@ say(f"Reference at tau = {tau_demo} h: steady-state peak {pk:.2f} mg/L at {tp:.2
 
 fig, ax = plt.subplots(figsize=(10, 4.5))
 tgrid = np.linspace(0, 72, 3000)
-for name, fr, kr in PRODUCTS[:3]:
+for (name, fr, kr), col in zip([PRODUCTS[0], PRODUCTS[1], PRODUCTS[3]], ["C0", "C1", "C4"]):
     ka, vf = KA * kr, VF / fr
     y = sum(np.where(tgrid >= n * tau_demo, conc(np.maximum(tgrid - n * tau_demo, 0), D, ka, KE, vf), 0)
             for n in range(int(72 / tau_demo) + 1))
-    ax.plot(tgrid, y, label=name)
-ax.axhline(C_MIN, color="C2", ls="--")
-ax.axhline(C_TOX, color="C3", ls="--")
+    ax.plot(tgrid, y, color=col, label=name)
+ax.axhline(C_MIN, color="C2", ls="--", label=f"$C_{{min}}$ = {C_MIN:g} mg/L")
+ax.axhline(C_TOX, color="C3", ls="--", label=f"$C_{{tox}}$ = {C_TOX:g} mg/L")
+ax.set_ylim(0, 23)
 ax.set(xlabel="time (h)", ylabel="mg/L", title=f"Repeated dosing every {tau_demo:g} h: approach to steady state")
-ax.legend(fontsize=8)
-fig.tight_layout()
-fig.savefig(os.path.join(FIG, "fig7_multiple_dosing.png"), dpi=200)
-plt.close(fig)
+ax.legend(loc="lower right", ncol=2, fontsize=11)
+save(fig, "fig7_multiple_dosing")
 
-say("\nDone. Figures in", FIG)
+# ==========================================================================
+# PART G — Vietnamese data: diacerein (rhein), ARTREIL (VN) vs artrodar
+# ==========================================================================
+# Our analysis.  In the parameters (B, ka, ke) with B = D ka/(V/F) the model
+#     C = B (e^{-ke t} - e^{-ka t})/(ka - ke)
+# is SYMMETRIC under ka <-> ke.  So the LS objective is symmetric, and its
+# minimisers come either as a mirror pair (the flip-flop pair of Part A) or lie
+# on the line ka = ke.  For the Vietnamese mean curves the pair MERGES on that line:
+#   * the best one-compartment fit is the degenerate curve C = B t e^{-kt};
+#   * along delta = (ka-ke)/2 the SSE grows like c delta^2 (a double minimum,
+#     the LS analogue of the double root of Part D), so delta is only determined
+#     to ~ sqrt(tolerance);
+#   * at ka = ke the Jacobian is exactly rank-deficient:
+#         J_ka - J_ke + (V/F)/ka J_{V/F} = 0,
+#     so Gauss-Newton breaks down and the textbook Jacobian (divides by
+#     (ka-ke)^2) is useless; LM with the cancellation-free Jacobian works.
+header("PART G. Vietnamese data: diacerein 50 mg, ARTREIL (VN generic) vs artrodar (reference)")
+rawG = np.genfromtxt(os.path.join(HERE, "data", "diacerein_vn.csv"), delimiter=",", names=True)
+TG = rawG["time_h"]
+DG = 50.0                       # mg; V/F below is an apparent volume for rhein (L)
+DGv = np.full(len(TG), DG)
+PUBLISHED = {"ARTREIL (VN)": dict(col="test", Cmax=5.36, Tmax=3.11, ke=0.1303),
+             "artrodar (ref)": dict(col="ref", Cmax=5.47, Tmax=2.57, ke=0.1212)}
+
+
+def tmax_stable(ka, ke):
+    dk = ka - ke
+    return 1.0 / ke if dk == 0 else math.log1p(dk / ke) / dk
+
+
+def jac_fd(model, h=1e-7):
+    """Central-difference Jacobian of model(t, D, *theta) (for small extra models)."""
+    def J(t, D, *th):
+        th = np.array(th, float)
+        cols = []
+        for i in range(len(th)):
+            e = np.zeros_like(th); e[i] = h * max(1.0, abs(th[i]))
+            cols.append((model(t, D, *(th + e)) - model(t, D, *(th - e))) / (2 * e[i]))
+        return np.column_stack(cols)
+    return J
+
+
+def conc_lag(t, D, ka, ke, Vf, tlag):
+    return conc(np.maximum(t - tlag, 0.0), D, ka, ke, Vf)
+
+
+def degenerate(t, D, B, k):
+    return B * t * np.exp(-k * t)
+
+
+fitsG = {}
+for name, pub in PUBLISHED.items():
+    c = rawG[pub["col"] + "_mean"]
+    th0 = initial_guess(TG, c, DGv)
+    th_bad, sse_bad, ok_bad = levenberg_marquardt(th0, TG, c, DGv, jac=jacobian)
+    th_g, sse_g, ok_g = levenberg_marquardt(th0, TG, c, DGv, jac=jacobian_stable)
+    th_gn, sse_gn_, ok_gn_ = gauss_newton(th0, TG, c, DGv, jac=jacobian_stable)
+    ka, ke, vf = th_g
+    if ka < ke:
+        ka, ke, vf = ke, ka, vf * ke / ka
+    sse0 = sse_g[-1]
+    Jg = jacobian_stable(TG, DG, ka, ke, vf)
+    dep = np.linalg.norm(Jg[:, 0] - Jg[:, 1] + vf / ka * Jg[:, 2]) / np.linalg.norm(Jg[:, 2])
+    # degenerate 2-parameter model and the symmetric SSE profile in delta
+    thd, ssed, okd = levenberg_marquardt([DG * ka / vf, 0.5 * (ka + ke)], TG, c, DGv,
+                                         model=degenerate, jac=jac_fd(degenerate))
+    prof_d = np.logspace(-4, math.log10(0.3), 25)
+    prof = []
+    for dl in prof_d:
+        mdl = lambda t, D, B, m, dl=dl: conc(t, D, m + dl, m - dl, D * (m + dl) / B)
+        thp, ssep, _ = levenberg_marquardt([thd[0], max(thd[1], dl * 1.01)], TG, c, DGv, model=mdl, jac=jac_fd(mdl))
+        prof.append(ssep[-1] - ssed[-1])
+    curv = prof[int(np.argmin(abs(prof_d - 1e-2)))] / prof_d[int(np.argmin(abs(prof_d - 1e-2)))] ** 2
+    # terminal-phase ke (linear LS by QR on ln C, t >= 6 h)
+    m6 = TG >= 6
+    A6 = np.column_stack([np.ones(m6.sum()), -TG[m6]])
+    Q6, R6 = np.linalg.qr(A6)
+    ke_term = np.linalg.solve(R6, Q6.T @ np.log(c[m6]))[1]
+    # lag-time model
+    # (the lag model is symmetric in ka <-> ke too, so try several starts, keep the best)
+    lag_runs = [levenberg_marquardt(s0, TG, c, DGv, model=conc_lag, jac=jac_fd(conc_lag))
+                for s0 in ([ka * 1.5, ke * 0.7, vf, 0.5], [1.0, ke_term, vf, 0.5],
+                           [0.6, ke_term, vf, 0.7], [2.0, ke_term, vf, 0.7])]
+    thl, ssel, okl = min(lag_runs, key=lambda run: run[1][-1])
+    if thl[0] < thl[1]:
+        thl = np.array([thl[1], thl[0], thl[2] * thl[1] / thl[0], thl[3]])
+    # naive formula at the fitted parameters
+    tt_ = np.linspace(0.1, 24, 500)
+    with np.errstate(all="ignore"):
+        rel_naive = np.nanmax(np.abs(conc_naive(tt_, DG, ka, ke, vf) - conc(tt_, DG, ka, ke, vf)) /
+                              conc(tt_, DG, ka, ke, vf))
+    fitsG[name] = dict(c=c, sd=rawG[pub["col"] + "_sd"], th=(ka, ke, vf), thl=thl, thd=thd,
+                       prof=np.array(prof), sse0=sse0)
+    say(f"\n{name}:")
+    say(f"  LM, textbook Jacobian (divides by (ka-ke)^2): converged={ok_bad}, ka={th_bad[0]:.4f} ke={th_bad[1]:.4f}, "
+        f"SSE={sse_bad[-1]:.4f}")
+    say(f"  LM, cancellation-free Jacobian             : converged={ok_g}, its={len(sse_g)-1}, "
+        f"ka={ka:.6f} ke={ke:.6f} |ka-ke|={abs(ka-ke):.2e} V/F={vf:.2f} L, SSE={sse0:.4f}, "
+        f"RMSE={math.sqrt(sse0/len(TG)):.3f} ug/mL")
+    say(f"  Gauss-Newton, same Jacobian                : converged={ok_gn_}, its={len(sse_gn_)-1}, "
+        f"last SSE={sse_gn_[-1]:.4f}")
+    say(f"  degenerate model B t e^(-kt)               : B={thd[0]:.4f} k={thd[1]:.6f} SSE={ssed[-1]:.4f} "
+        f"(same SSE -> the optimum lies on ka = ke)")
+    r_d = degenerate(TG, DG, *thd) - c
+    crit = thd[0] / 3 * np.sum(r_d * TG**3 * np.exp(-thd[1] * TG))
+    say(f"  merging criterion c = (B/3) sum r_i t_i^3 e^(-m t_i) at the diagonal fit = {crit:.2f} > 0 "
+        f"-> the diagonal is a local minimum (pair merged)")
+    say(f"  SSE(delta) - SSE(0) ~ c delta^2 with c = {curv:.2f};  "
+        f"at delta = 1e-4, 1e-2, 0.1: {prof[0]:.2e}, {prof[int(np.argmin(abs(prof_d-1e-2)))]:.2e}, "
+        f"{prof[int(np.argmin(abs(prof_d-0.1)))]:.2e}")
+    say(f"  rank deficiency at the fit: |J_ka - J_ke + (V/F)/ka J_V/F| / |J_V/F| = {dep:.1e};  "
+        f"cond(J) = {np.linalg.cond(Jg):.2e}")
+    say(f"  ke: fitted {ke:.4f} vs terminal phase (QR on ln C, t >= 6 h) {ke_term:.4f} "
+        f"vs published {pub['ke']:.4f} -> one-compartment model misspecified")
+    say(f"  with absorption lag: ka={thl[0]:.4f} ke={thl[1]:.4f} t_lag={thl[3]:.3f} h, "
+        f"RMSE={math.sqrt(ssel[-1]/len(TG)):.3f} ug/mL (converged={okl})")
+    say(f"  peak of the MEAN curve {c.max():.2f} ug/mL vs published mean of individual Cmax {pub['Cmax']:.2f} "
+        f"({100*(1-c.max()/pub['Cmax']):.0f}% lower: averaging flattens the peak); "
+        f"model Tmax = {tmax_stable(ka, ke):.2f} h vs published mean Tmax {pub['Tmax']:.2f} h")
+    say(f"  naive Bateman formula at the fitted parameters: max relative error {rel_naive:.1e}")
+
+# Same criterion on the Theoph data (Part A): fit the diagonal model C = D b t e^{-mt}
+diag_th = lambda t, D, b, m: D * b * t * np.exp(-m * t)
+thdt, ssedt, _ = levenberg_marquardt([1.0, 0.3], TIME, CONC, DOSE, model=diag_th, jac=jac_fd(diag_th))
+r_t = diag_th(TIME, DOSE, *thdt) - CONC
+crit_t = np.sum(DOSE * thdt[0] / 3 * r_t * TIME**3 * np.exp(-thdt[1] * TIME))
+say(f"\nTheoph (Part A) with the same criterion: best fit on ka = ke has SSE {ssedt[-1]:.2f} (> {sse_lm[-1]:.2f}), "
+    f"c = {crit_t:.1f} < 0 -> the diagonal is a saddle, so the minimisers form the mirror (flip-flop) pair")
+
+fig, ax = plt.subplots(1, 2, figsize=(13, 5))
+tt_ = np.linspace(0, 24, 600)
+for (name, fg), col in zip(fitsG.items(), ["C3", "C0"]):
+    ka, ke, vf = fg["th"]
+    ax[0].errorbar(TG, fg["c"], yerr=fg["sd"] / math.sqrt(14), fmt="o", color=col, capsize=3, label=f"{name}, mean ± SE")
+    ax[0].plot(tt_, conc(tt_, DG, ka, ke, vf), "-", color=col, label=f"Bateman fit ($k_a = k_e$ = {ka:.3f})")
+    ax[0].plot(tt_, conc_lag(tt_, DG, *fg["thl"]), ":", color=col, label="with absorption lag")
+    ax[1].loglog(prof_d, np.maximum(fg["prof"], 1e-16), "o-", color=col, label=name)
+ax[1].loglog(prof_d, 15 * prof_d**2, "k:", label=r"slope 2 ($\propto \delta^2$)")
+ax[0].set(xlabel="time after dose (h)", ylabel="rhein (µg/mL)", title="Vietnamese BE data and one-compartment fits")
+ax[0].legend(fontsize=10)
+ax[1].set(xlabel=r"$\delta = (k_a - k_e)/2$", ylabel=r"SSE$(\delta)$ − SSE(0)",
+          title="Flip-flop pair merges: double minimum")
+ax[1].legend()
+save(fig, "fig8_vietnam_diacerein")
+
+
+# ==========================================================================
+# PART H — 'Calibrated' generic: real T/R ratios applied to the reference
+# ==========================================================================
+# Instead of choosing (F, ka) by hand, take the published geometric-mean
+# ratios of the Vietnamese study (AUC0-t 101.28 %, Cmax 98.00 %) and solve
+#   F = AUC ratio,   h(ka) = Cmax ratio / F   (root-finding, Prop. 1 => unique)
+# then predict Tmax, t1, t2 for a theophylline generic with the same ratios.
+header("PART H. Generic calibrated to the published Vietnamese T/R ratios")
+F_H, CM_H = 1.0128, 0.9800
+kr_H = kr_for_cmax_ratio(CM_H / F_H)
+t1H, t2H = roots_for(F_H, kr_H)
+tmax_ratio_pred = tmax(KA * kr_H, KE) / T_REF
+say(f"F = {F_H:.4f}, solve Cmax ratio = {CM_H:.4f}: ka ratio = {kr_H:.4f} (ka = {KA*kr_H:.4f} /h)")
+say(f"predicted Tmax ratio = {tmax_ratio_pred:.3f}  vs published arithmetic-mean Tmax ratio 3.11/2.57 = {3.11/2.57:.3f}")
+say(f"onset t1 = {t1H*60:.1f} min ({(t1H-T1)*60:+.1f} min vs reference), "
+    f"redosing t2 = {t2H:.3f} h ({(t2H-T2)*60:+.1f} min vs reference)")
+
+say("\nDone. Figures in figures/ (PNG + PDF)")
 OUT.close()

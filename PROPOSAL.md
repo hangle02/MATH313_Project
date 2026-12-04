@@ -12,7 +12,7 @@ We propose to compute **when an oral drug starts working and when the next dose 
   - *Core:* the classic `Theoph` dataset, with blood levels of the asthma drug theophylline in 12 patients, 11 samples each over 25 h. We fit the model with nonlinear least squares (Sauer Ch. 4), so the parameters come from real measurements, not invented values.
   - *Vietnamese case:* published mean concentration curves of a Vietnamese generic (ARTREIL, Davipharm) and its reference (artrodar) from a bioequivalence (BE) study in Vietnamese volunteers (Section 4).
 - **Vietnamese context.** About 80% of drugs used in Vietnamese public facilities are generics, and hospitals switch products after each tender. Vietnamese law (Circular 07/2022/TT-BYT, following the ASEAN BE guideline) checks AUC and C_max, but states that *t_max needs no statistical evaluation*. So nobody checks when a generic starts working. This is the gap we study (Section 3).
-- **Status.** A working Python prototype (about 600 lines) already produces Parts A–F. Part G (Vietnamese data) has a preliminary fit.
+- **Status.** A working Python implementation (about 900 lines) produces Parts A–H. Our own analyses are listed in Section 8.1.
 
 ## 2. Medical background in plain words
 1. A tablet dissolves in the stomach and gut. The drug passes into the blood, and the liver and kidneys slowly remove it.
@@ -118,13 +118,20 @@ All methods are implemented by us. SciPy is used only to cross-check.
 | | Experiment | Preliminary result |
 |---|---|---|
 | A | Fit the model to the 12 patients | k_a = 1.49 h⁻¹, k_e = 0.080 h⁻¹ (half-life 8.7 h), V/F = 0.48 L/kg. Gauss–Newton fails from a poor start; Levenberg–Marquardt converges. The fit has two equally good solutions (flip-flop). |
-| B | Compare 5 methods on t₁, t₂ | t₁ = 31.5 min, t₂ = 8.61 h. To reach 10⁻¹²: Newton 4–5 iterations, secant/Brent 7–8, bisection 37–43. Observed Newton constant 0.0400 vs theory 0.03999. About 1% of Newton starts fail, and late starts converge to the *wrong* root. |
-| C | Sensitivity of t₁, t₂ for generics | Every generic passing 80–125% can still shift onset by −29 to +170 min and redosing by −3.3 to +6.1 h. The rule puts no upper limit on absorption speed. |
+| B | Compare 6 methods on t₁, t₂ | t₁ = 31.5 min, t₂ = 8.61 h. To reach 10⁻¹²: Newton 4–5 iterations, secant/Brent 7–8, bisection 37–43. Observed Newton constant 0.0400 vs theory 0.03999. About 1% of plain Newton starts fail, and late starts converge to the *wrong* root. **Our safeguarded Newton** (closed-form brackets) reaches the intended root from 100% of 3001 starts (median 3, max 8 iterations). **Proved convergence regions:** monotone convergence from [0, t₁] and [2T_max, t₂]; the wrong-root boundary lies in [17.86, 19.53] h (observed 19.38 h). |
+| C | Sensitivity of t₁, t₂ for generics | **Exact** extremes over the 80–125% region (our reduction to 1-D root-finding): onset shift (−31.5, +172.2] min, redosing shift (−208.5, +369.3] min. Onset can become instantaneous: the rule puts no upper limit on absorption speed, since C_max ratio → 1.18 < 1.25 as k_a → ∞. NTI limits 90–111.11%: (−31.5, +65.5] min and (−120.3, +175.1] min. |
 | D | Double root (peak just touches C_min) | Newton slows to ratio 1/2; modified Newton recovers. Accuracy is capped near √ε_mach. A 10⁻⁶ change in F makes the root vanish. |
 | E | Cancellation when k_a ≈ k_e | Naive formula error grows to 10⁻³ at k_a − k_e = 10⁻¹⁴; the `expm1` form stays at machine precision. |
 | F | Repeated dosing: choose τ | Feasible interval for the reference is 6.8–13.7 h. A bioequivalent fast generic taken every 8 h gives a 20.9 mg/L peak, above the toxic level. |
-| G | **Vietnamese data:** fit ARTREIL and artrodar mean curves | Least squares collapses to **k_a ≈ k_e** for both products (\|k_a − k_e\| ≈ 10⁻⁶), the degenerate case of Part E, so the `expm1` form is required. The fitted k_e (0.30–0.33 h⁻¹) is about 2.5× the terminal-phase k_e (0.13 h⁻¹). The collapse therefore signals model misspecification (lag, flat averaged peak). Adding t_lag ≈ 0.7 h lowers RMSE from 0.45–0.51 to 0.30–0.36 µg/mL. Published T_max is 3.11 h (generic) vs 2.57 h (reference) although C_max and AUC are equivalent. |
-| H | *(stretch)* Calibrated generic | From real T/R ratios, solve for F (AUC) and k_a (C_max(k_a) = target, a root-finding problem). Check the predicted T_max ratio against the published one. Then compute t₁, t₂ on the Theoph reference. |
+| G | **Vietnamese data:** fit ARTREIL and artrodar mean curves | The model is symmetric in k_a ↔ k_e, and for both products the two flip-flop minimisers **merge on k_a = k_e** (SSE − SSE₀ ≈ c·δ²): a "double minimum", the least-squares analogue of Part D. There the Jacobian is exactly rank-deficient (cond ≈ 3·10⁹), so we derived a cancellation-free Jacobian. The fitted k_e (0.30–0.33 h⁻¹) is about 2.5× the terminal-phase k_e (0.13 h⁻¹): the one-compartment model is misspecified. A lag model lowers RMSE from 0.45–0.51 to 0.30–0.36 µg/mL. |
+| H | Calibrated generic | From the published ratios (AUC 101.28%, C_max 98.00%): F = 1.0128, k_a ratio 0.7744 (root-finding on C_max(k_a)). Predicted T_max ratio 1.198 vs published 1.210. A theophylline generic with these ratios: onset +8.8 min, redosing +22 min. |
+
+### 8.1 Our own contributions
+1. **Theorem (Newton regions).** The inflection point of C is at exactly 2·T_max. Newton converges monotonically to t₁ from [0, t₁] and to t₂ from [2T_max, t₂]. We also give explicit bounds on the wrong-root basin.
+2. **Safeguarded Newton** with closed-form brackets [0, T_max] and [T_max, ln(A/C_min)/k_e]: always convergent, and quadratic near the root.
+3. **Propositions 1–3** (C_max increasing in k_a; t₁ and t₂ monotone in F; t₁ decreasing in k_a). They turn the 2-D bioequivalence scan into 1-D root-finding and give exact extremes.
+4. **Merging flip-flop minimisers** and an exactly rank-deficient Jacobian on real Vietnamese data, with a cancellation-free Jacobian.
+5. **Inverse problem:** the generic's (F, k_a) from published T/R ratios, validated against the published T_max ratio.
 
 ## 9. Scope, deliverables, team and timeline
 - **Core (must have):** Parts B, C, D. This is root-finding and conditioning (Ch. 1).
@@ -138,7 +145,7 @@ All methods are implemented by us. SciPy is used only to cross-check.
 
 | Member | Responsibility | Q&A owner |
 |---|---|---|
-| M1: Code and figures | Part G (+H), print-ready vector figures, repo clean-up, code freeze 4 Dec | A, E, G |
+| M1: Code and figures | Parts G, H, B2 and exact C; print-ready vector figures; repo clean-up; code freeze 4 Dec | A, E, G |
 | M2: Poster | Template, layout, Vietnamese-context block, readability check, submission | B, D |
 | M3: Content and sources | Verify Section 3 sources, contact the instructor, poster text, references, talk script | C, F, Vietnam context |
 

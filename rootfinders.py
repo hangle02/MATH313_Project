@@ -136,6 +136,67 @@ def brent(f, a, b, tol=1e-12, maxit=200):
     return b, hist, nf, kinds
 
 
+def newton_safe(f, df, a, b, x0=None, tol=1e-12, maxit=200):
+    """Safeguarded Newton (our own variant, in the spirit of rtsafe).
+
+    Keeps a sign-change bracket [a, b] at every step.  Takes the Newton step
+    when it lands strictly inside the bracket, otherwise bisects.  Hence:
+      * it always converges (the bracket never grows, and bisection alone
+        halves it), and
+      * once Newton steps are accepted near a simple root, convergence is
+        quadratic (Sauer Thm 1.11).
+    Returns (root, history, n_fevals, kinds)."""
+    fa, fb = f(a), f(b)
+    nf = 2
+    if fa * fb > 0:
+        raise ValueError("f(a) and f(b) must have opposite signs")
+    x = 0.5 * (a + b) if x0 is None else min(max(x0, a), b)
+    hist = [x]
+    kinds = {"newton": 0, "bisection": 0}
+    for _ in range(maxit):
+        fx, dfx = f(x), df(x)
+        nf += 2
+        if fx == 0:
+            break
+        # shrink the bracket using the sign at x
+        if fa * fx < 0:
+            b, fb = x, fx
+        else:
+            a, fa = x, fx
+        newt = x - fx / dfx if dfx != 0 and math.isfinite(dfx) else float("nan")
+        if math.isfinite(newt) and a < newt < b:
+            step, x, kind = newt - x, newt, "newton"
+        else:
+            x_new = 0.5 * (a + b)
+            step, x, kind = x_new - x, x_new, "bisection"
+        kinds[kind] += 1
+        hist.append(x)
+        if abs(step) < tol or (b - a) < tol:
+            break
+    return x, hist, nf, kinds
+
+
+def golden_max(phi, a, b, tol=1e-10, maxit=200):
+    """Golden-section search for the maximiser of a unimodal phi on [a, b]
+    (Sauer Sec. 13.1).  Returns (x, phi(x))."""
+    g = (math.sqrt(5) - 1) / 2
+    c, d = b - g * (b - a), a + g * (b - a)
+    fc, fd = phi(c), phi(d)
+    for _ in range(maxit):
+        if b - a < tol:
+            break
+        if fc > fd:
+            b, d, fd = d, c, fc
+            c = b - g * (b - a)
+            fc = phi(c)
+        else:
+            a, c, fc = c, d, fd
+            d = a + g * (b - a)
+            fd = phi(d)
+    x = 0.5 * (a + b)
+    return x, phi(x)
+
+
 def reference_root(f, a, b):
     """Bisect until the bracket cannot shrink further in double precision:
     the result is the correctly-bracketed root to ~1 ulp."""

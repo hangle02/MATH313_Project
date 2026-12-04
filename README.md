@@ -14,18 +14,20 @@ See [PROPOSAL.md](PROPOSAL.md) for the full plan and [REPORT.md](REPORT.md) for 
 ```bash
 cd MATH313_Project
 python3 -m venv .venv
-.venv/bin/pip install numpy scipy matplotlib
+.venv/bin/pip install -r requirements.txt
 .venv/bin/python pk_project.py
 ```
-The run takes about 5 seconds and writes:
+Tested with Python 3.15, numpy 2.5, scipy 1.18, matplotlib 3.11. The run takes about 15 seconds and writes:
 - `results.txt`: every number quoted in the report and poster;
-- `figures/fig1 ... fig7`: all plots.
+- `figures/fig1 ... fig8`: all plots, as PNG (300 dpi, for slides) and PDF (vector, **use these on the poster**). Fonts are sized for a figure about 35 cm wide on the poster; one colour-blind-safe palette (Okabe–Ito) throughout.
 
 ## 2. Files
 | File | Contents |
 |---|---|
-| `rootfinders.py` | Our own bisection, fixed-point iteration, Newton (and modified Newton), secant and Brent, plus error and order-of-convergence helpers |
-| `pk_project.py` | Model, data fitting and experiments A–F (Part G planned, see §4) |
+| `rootfinders.py` | Our own bisection, fixed-point iteration, Newton (and modified Newton), **safeguarded Newton**, secant, Brent and golden-section search, plus error and order-of-convergence helpers |
+| `pk_project.py` | Model, data fitting and experiments A–H (see §4) |
+| `requirements.txt` | Pinned package versions |
+| `math/proofs.tex` | Statements and proofs of all our mathematical results (§4.1). Compile on Overleaf or with `pdflatex`; every number cites its part of `results.txt` |
 | `data/theoph.csv` | Core dataset (see §3.1) |
 | `data/diacerein_vn.csv` | Vietnamese bioequivalence data, mean curves (see §3.2) |
 | `PROPOSAL.md`, `PROPOSAL_MATH313.tex/.docx` | Proposal (the `.md` is the current version) |
@@ -50,7 +52,7 @@ SciPy is used only to cross-check our own code (`least_squares`, `brentq`). All 
 
 **Generics in Parts C and F are hypothetical.** They are the fitted reference with F and k_a scaled within the legal 80–125% limits. Real per-product generic data are not public, in Vietnam or elsewhere: bioequivalence (BE) dossiers are submitted to the regulator, and journal papers usually report only summary statistics.
 
-### 3.2 Vietnamese dataset: diacerein (ARTREIL vs artrodar). Used for Part G (planned)
+### 3.2 Vietnamese dataset: diacerein (ARTREIL vs artrodar). Used for Parts G and H
 | | |
 |---|---|
 | What | Mean (± SD) plasma concentration of **rhein**, the active metabolite of diacerein. Two products, diacerein 50 mg capsules |
@@ -63,14 +65,17 @@ SciPy is used only to cross-check our own code (`least_squares`, `brentq`). All 
 | Why we use it | Real Vietnamese generic vs reference data. The one-compartment fit collapses into the k_a ≈ k_e degenerate case analysed in Part E (see §4) |
 | Caveats | **Mean** curves, not individual data: averaging subjects with different T_max flattens the peak. The analyte is rhein, not diacerein itself. Diacerein has no "onset" in hours (its effect builds over weeks) and no published C_min, so **we do not compute t₁/t₂ for it**. We have not confirmed that artrodar is the originator product |
 
-**Preliminary fit** (scratch script, not yet in `pk_project.py`):
+**Fit results** (Part G of `pk_project.py`, our LM with a cancellation-free Jacobian):
 
 | Product | Bateman fit | RMSE (µg/mL) | k_e from terminal phase (t ≥ 6 h) | with absorption lag |
 |---|---|---|---|---|
-| ARTREIL | k_a = k_e = 0.295, \|k_a − k_e\| ≈ 5·10⁻⁶ | 0.51 | 0.130 | t_lag ≈ 0.74 h, RMSE 0.36 |
-| artrodar | k_a = k_e = 0.329, \|k_a − k_e\| ≈ 2·10⁻⁶ | 0.45 | 0.129 | t_lag ≈ 0.73 h, RMSE 0.30 |
+| ARTREIL | k_a = k_e = 0.2951, \|k_a − k_e\| ≈ 10⁻⁸ | 0.51 | 0.1305 | k_a = k_e = 0.41, t_lag 0.74 h, RMSE 0.36 |
+| artrodar | k_a = k_e = 0.3291, \|k_a − k_e\| ≈ 10⁻⁸ | 0.45 | 0.1290 | k_a = 0.66, k_e = 0.32, t_lag 0.73 h, RMSE 0.30 |
 
-How to read this: the fitted k_e is about 2.5 times the true terminal k_e. So k_a ≈ k_e here signals **model misspecification** (lag, flat peak), not a slow-release product.
+How to read this:
+- The fitted k_e is about 2.5 times the true terminal k_e. So k_a ≈ k_e here signals **model misspecification** (lag, flat averaged peak), not a slow-release product.
+- The peak of the mean curve (4.0 µg/mL) is about 25% below the published mean of individual C_max (5.4 µg/mL). Averaging subjects flattens the peak.
+- The model reproduces the published T_max ordering: 3.39 vs 3.04 h (published 3.11 vs 2.57 h).
 
 ### 3.3 Candidate sources (summary statistics only, not yet opened by us)
 Use these only if a group needs real T/R ratios, for example for direction H in §4.
@@ -91,10 +96,45 @@ Use these only if a group needs real T/R ratios, for example for direction H in 
 | Extension | A: nonlinear least squares, flip-flop non-uniqueness | Theoph | Done | M1 |
 | Extension | E: cancellation when k_a ≈ k_e, `expm1` fix | synthetic | Done | M1 |
 | Extension | F: dosing interval τ at steady state (peak ≤ C_tox, trough ≥ C_min) | Theoph | Done | M1 |
-| **New** | **G: Vietnamese data.** Fit Bateman to ARTREIL and artrodar. Show collapse to k_a ≈ k_e. Compare naive vs `expm1` evaluation at the fitted parameters. Add a lag-time model. Compare terminal k_e. Output: fig8 | diacerein_vn | Preliminary | M1 |
+| **New** | **B2: Newton convergence regions** (proved), plus a safeguarded Newton with closed-form brackets | Theoph | Done (code). Proof write-up: M2 | M1 / M2 |
+| **New** | **C (exact): BE-region extremes** by reduction to 1-D root-finding, replacing the grid scan | Theoph | Done | M1 |
+| **New** | **G: Vietnamese data.** Fit Bateman to ARTREIL and artrodar. The flip-flop pair merges on k_a = k_e. Rank-deficient Jacobian, so a cancellation-free Jacobian is needed. Lag model; terminal k_e. Output: fig8 | diacerein_vn | Done | M1 |
+| **New** | **H: "calibrated generic".** Real T/R ratios (AUC 101.28%, C_max 98.00%) → solve for F and k_a → predict T_max ratio, t₁, t₂ | Theoph + §3.2 ratios | Done | M1 |
 | **New** | **Vietnamese context block on the poster.** Exjade → Duritex switch (2019), cost and procurement, Circular 07/2022 and ASEAN BE rules (*"statistical evaluation of t_max is not required"*), tacrolimus trough data from Military Hospital 103 (links to Part F) | literature | Collected, needs checking | M3 |
-| Stretch | **H: "calibrated generic".** Take real T/R ratios (e.g. AUC 101.3%, C_max 98.0% from §3.2). Solve for F from AUC, and for k_a from C_max(k_a) = target, which is one more root-finding problem. Check the predicted T_max ratio against the published one (3.11/2.57 = 1.21). Then compute t₁, t₂ for this generic on the Theoph reference | Theoph + §3.2 ratios | Only if done by 5 Dec | M1 |
 | Out of scope | New core drug, population (mixed-effects) PK, two-compartment model, statistical BE test with CIs | | | |
+
+### 4.1 Our own contributions (beyond reusing textbook methods)
+All numbers below come from `results.txt`. Full statements and proofs: [math/proofs.tex](math/proofs.tex).
+
+1. **Newton convergence regions (Part B2).**
+   - C has its inflection point exactly at **2·T_max**.
+   - By Fourier's condition, Newton converges monotonically to t₁ from every t₀ ∈ [0, t₁], and to t₂ from every t₀ ∈ [2T_max, t₂]. Checked: 201/201 starts in each interval.
+   - For t₀ > t₂, N(t) = t − f/f′ is decreasing. Every t₀ ≤ 17.86 h (where N = 2T_max) reaches t₂, and no t₀ ≥ 19.53 h (where N = T_max) does. The scan's observed boundary, 19.38 h, lies inside this proven interval (fig3).
+2. **Safeguarded Newton with closed-form brackets (Part B2).**
+   - The brackets [0, T_max] and [T_max, ln(A/C_min)/k_e] are known exactly. The upper end is within 7·10⁻⁵ h of t₂.
+   - From all 3001 starts: 100% reach the intended root, with a median of 3 and a maximum of 8 iterations. Plain Newton: 1% fail and some go to the wrong root.
+3. **Exact BE-region extremes (Part C).** We prove three propositions:
+   - C_max is increasing in k_a, from 0 to D/(V/F);
+   - t₁ decreases in F, and t₂ increases in F;
+   - t₁ decreases in k_a (when k_a > k_e).
+   
+   The extremes then sit on the boundary or at k_a → ∞, which reduces the problem to 1-D root-finding plus golden-section search.
+   - 80–125%: **onset shift ∈ (−31.5, +172.2] min, redosing shift ∈ (−208.5, +369.3] min**. The grid had −28.8…+169.7 and −199.8…+368.2. The grid missed that **onset can become instantaneous** (k_a → ∞ is allowed).
+   - 90–111.11%: onset (−31.5, +65.5] min, redosing (−120.3, +175.1] min.
+   - Monotonicity of t₂ in k_a is only checked numerically (0/41 violations), not proved.
+4. **Merging flip-flop minimisers on Vietnamese data (Part G).**
+   - With B = D·k_a/(V/F), the model is symmetric in k_a ↔ k_e. For both Vietnamese products, the two flip-flop minimisers merge on k_a = k_e: SSE(δ) − SSE(0) ≈ c·δ², with c = 19.5 and 14.0 (fig8). This is the least-squares analogue of the double root in Part D.
+   - At k_a = k_e the Jacobian is exactly rank-deficient: J_ka − J_ke + (V/F)/k_a·J_V/F = 0, and cond(J) ≈ 3·10⁹.
+   - We derived a cancellation-free Jacobian. The textbook Jacobian, which divides by (k_a − k_e)², stalls LM on artrodar.
+5. **When do the flip-flop minimisers merge? (Part G).** Write C = B·e^(−mt)·sinh(δt)/δ, with δ = (k_a − k_e)/2.
+   - C is even in δ, so the diagonal k_a = k_e is always a stationary point.
+   - It is a minimum exactly when **c = (B/3)·Σ rᵢ tᵢ³ e^(−m tᵢ) > 0**.
+   - Vietnamese data: c = 19.53 and 13.99, so the pair has merged. Theoph: c = −2257.5, so the diagonal is a saddle and the flip-flop pair stays separate. One criterion explains both datasets.
+6. **Window asymptotics (Part D).** t₂ − t₁ ≈ 2√(2μ/((1+μ) k_a k_e)), where μ = (C_max − C_min)/C_min. The ratio to the computed width is 1.00000002 at μ = 10⁻⁸.
+7. **Calibrated generic (Part H).**
+   - From the published ratios we get F = 1.0128 and k_a ratio = 0.7744.
+   - Predicted T_max ratio: **1.198**, against the published 3.11/2.57 = **1.210**.
+   - For a theophylline generic with the same ratios: onset +8.8 min, redosing +22 min.
 
 ---
 
@@ -102,10 +142,11 @@ Use these only if a group needs real T/R ratios, for example for direction H in 
 Every member must be able to explain **all** parts for about 1 minute, because the examiners may ask anyone. Each member owns deeper Q&A for the parts listed.
 
 ### Member 1: Code, figures, reproducibility
-- Add **Part G** to `pk_project.py`, plus fig8. Append its numbers to `results.txt`.
-- Stretch: Part H, only if it is done by 5 Dec.
-- Re-export all figures for print: vector PDF, fonts ≥ 24 pt at poster size, one consistent colour scheme.
-- Clean the repo: add `__pycache__/` to `.gitignore`, add `requirements.txt`, remove the absolute path from `results.txt`.
+- [x] Add **Part G** to `pk_project.py`, plus fig8. Append its numbers to `results.txt`.
+- [x] Part H (calibrated generic).
+- [x] Contributions 1–3 in §4.1: Newton regions, safeguarded Newton, exact BE extremes.
+- [x] Re-export all figures for print: PNG + vector PDF, larger fonts, Okabe–Ito palette. fig7 now shows Generic C crossing C_tox.
+- [x] Clean the repo: `.gitignore`, untrack `__pycache__/`, `requirements.txt`, no absolute path in `results.txt`.
 - Code freeze: **4 Dec**. After that, bug fixes only.
 - Q&A owner: **A** (least squares, flip-flop, cond(J)²), **E** (cancellation), **G** (Vietnamese fit).
 
@@ -122,6 +163,7 @@ Every member must be able to explain **all** parts for about 1 minute, because t
   - conclusion and references.
 - One headline sentence per block, in large type.
 - Print-check at A3 for readability.
+- Proofs are written in `math/proofs.tex`. Check each proof yourself, then turn the key statements (Theorem 3 Newton regions, Theorem 6 safeguarded Newton, Theorem 12 exact extremes, Theorem 15 merging criterion) into short boxed statements on the poster.
 - Q&A owner: **B** (convergence orders, Newton basins, Brent), **D** (double root, √ε limit).
 
 ### Member 3: Content, sources, presentation

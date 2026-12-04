@@ -36,21 +36,23 @@ f'(t1*)=6.02376  f'(t2*)=-0.40056  f''(t2*)=0.03204
 |g1'(t1*)| = 0.11275  |g2'(t2*)| = 0.000099   (both < 1 -> FPI converges)
 |g2'(t1*)| = 8.869 > 1 -> using the t2-map for t1 diverges
 
-[t1] start: bracket (0.0, np.float64(2.0726)), x0=0.0, secant (0.0, 0.1); Brent steps {'bisection': 1, 'secant': 5, 'IQI': 2}
+[t1] start: bracket (0.0, np.float64(2.0726)), x0=0.0, secant (0.0, 0.1); Brent steps {'bisection': 1, 'secant': 5, 'IQI': 2}; safeguarded-Newton steps {'newton': 6, 'bisection': 0}
   method       iters to |e|<1e-12  f-evals   final |e|  observed order p (last values)
   Bisection                    37       43   9.271e-13  ['-0.888', '-0.127', '1.006']
   Fixed-point                  13       14   2.742e-14  ['1.000', '1.000', '1.002']
   Secant                        8        9   0.000e+00  ['1.532', '1.649', '1.606']
   Brent                         8       10   0.000e+00  ['1.360', '2.622', '1.041']
   Newton                        5       12   1.110e-16  ['1.954', '1.997', '2.000']
+  Safe Newton                   5       14   1.110e-16  ['1.954', '1.997', '2.000']
 
-[t2] start: bracket (np.float64(2.0726), 48.0), x0=12.0, secant (12.0, 16.0); Brent steps {'bisection': 0, 'secant': 6, 'IQI': 3}
+[t2] start: bracket (np.float64(2.0726), 48.0), x0=12.0, secant (12.0, 16.0); Brent steps {'bisection': 0, 'secant': 6, 'IQI': 3}; safeguarded-Newton steps {'newton': 5, 'bisection': 0}
   method       iters to |e|<1e-12  f-evals   final |e|  observed order p (last values)
   Bisection                    43       48   2.114e-13  ['1.518', '0.483', '1.091']
   Fixed-point                   3        4   1.776e-15  ['0.850', '1.000']
   Secant                        8        9   0.000e+00  ['1.365', '1.734', '1.577']
   Brent                         7       11   5.045e-13  ['2.504', '1.030', '0.061']
   Newton                        4       10   1.776e-15  ['2.057', '1.996', '2.000']
+  Safe Newton                   4       12   1.776e-15  ['2.057', '1.996', '2.000']
 
 Newton trajectory for t2 from t0 = 12 h; theory M = |f''/(2f')| = 0.039990
   k= 0  t_k=12.000000000000  |f|=1.190e+00  |e_k|=3.392e+00  |e_k|/|e_k-1|^2=-
@@ -64,6 +66,19 @@ Newton from t0 in [0,30] h:  56.9% -> t2
 Newton from t0 in [0,30] h:   0.8% -> fails (overflow / negative time / no convergence)
   starts converging to t2 lie in [2.290, 19.370] h (not necessarily contiguous)
   example: t0 = 1.05*Tmax = 2.176 h -> t1 = 34.87 h (first step overshoots)
+
+==============================================================================
+PART B2. Newton: provable convergence regions and a safeguarded variant (our analysis)
+==============================================================================
+inflection point 2*Tmax = 4.145136 h;  C''(2*Tmax) = 1.73e-17 (should be 0)
+Newton from t0 in [0, t1]       : 201/201 starts increase monotonically to t1
+Newton from t0 in [2Tmax, t2]   : 201/201 starts increase monotonically to t2
+starts t0 > t2: N(t0) = 2Tmax at t0 = 17.8625 h, N(t0) = Tmax at t0 = 19.5267 h
+  -> every t0 in (t2, 17.862] converges to t2; no t0 >= 19.527 does.
+  observed boundary in the 3001-point scan: first failing start = 19.380 h (inside [17.862, 19.527])
+closed-form bracket for t2: [Tmax, ln(A/Cmin)/ke] = [2.0726, 8.607880] h, f(t_up) = -2.67e-05 < 0
+  (t_up - t2 = 6.66e-05 h: once e^(-ka t) is negligible, ln(A/Cmin)/ke is itself an excellent approximation of t2)
+safeguarded Newton from the same 3001 starts (bracket chosen by t0 < Tmax or not): 100.0% converge to the intended root, iterations median 3, max 8
 
 ==============================================================================
 PART C. Generic formulations within the bioequivalence window
@@ -82,6 +97,16 @@ Among all (F, ka) whose Cmax and AUC ratios lie in [80%,125%]:
   F ratio 1.00: Cmax ratio as ka -> infinity tends to 1.181 (< 1.25: no upper limit on ka)
 With the tighter NTI limits [90%,111.11%]:
   onset shift : -28.3 to +63.5 min;  redosing shift: -116.2 to +171.9 min
+
+Exact extremes over the BE region (our reduction to 1-D problems):
+  Prop. 1 check: Cmax ratio strictly increasing on ka ratio in [1e-3, 1e4]: True;  limit h(inf) = D/(V/F)/Cmax_ref = 1.1806
+  [80-125%] onset shift   in (-31.5, +172.2] min   (max at F = 1.2500, ka ratio = 0.1338; the lower end = instant onset, ka -> inf)
+  [80-125%] redosing shift in (-208.5, +369.3] min   (max at F = 1.2500; the lower end at F = 0.80, ka -> inf, closed form)
+  [80-125%] F-slices where t2 is not decreasing in ka on [ka_low(F), 1000*ka_ref]: 0/41
+  [90-111.11%] onset shift   in (-31.5, +65.5] min   (max at F = 1.1111, ka ratio = 0.2982; the lower end = instant onset, ka -> inf)
+  [90-111.11%] redosing shift in (-120.3, +175.1] min   (max at F = 1.1111; the lower end at F = 0.90, ka -> inf, closed form)
+  [90-111.11%] F-slices where t2 is not decreasing in ka on [ka_low(F), 1000*ka_ref]: 0/41
+  (compare the grid scan above, which stops at ka ratio 10 and so misses the ka -> inf limits)
 
 Illustrative products (hypothetical generics built from the reference):
   product                                F     ka   Tmax   Cmax  Cmax%  AUC%  t1(min)   t2(h) window(h)  BE?
@@ -115,6 +140,9 @@ start t0 = 1.0363 h
 F slightly below F_c (F = F_c*(1-1e-6)): Cmax-Cmin = -5.000e-06 -> no root at all
 window width t2-t1 vs relative margin (Cmax-Cmin)/Cmin: log-log slope = 0.5000 (theory 0.5)
   -> d(width)/d(margin) ~ margin^(-1/2) -> condition number unbounded as margin -> 0
+  margin 1e-08: window 8.184375e-04 h, asymptotic 2*sqrt(2 mu/((1+mu) ka ke)) = 8.184375e-04 h, ratio 1.00000002
+  margin 1e-04: window 8.184973e-02 h, asymptotic 2*sqrt(2 mu/((1+mu) ka ke)) = 8.183966e-02 h, ratio 1.00012311
+  margin 1e-02: window 8.243946e-01 h, asymptotic 2*sqrt(2 mu/((1+mu) ka ke)) = 8.143757e-01 h, ratio 1.01230251
 
 ==============================================================================
 PART E. Subtractive cancellation as ka -> ke
@@ -135,4 +163,43 @@ Maintenance dose 320 mg / 70 kg; find tau_min (peak = Ctox) and tau_max (trough 
   Product X: fails BE (Cmax < 80%)   tau in [ 5.323, 12.833] h  (Brent: 9 its, secant: 8 its)
 Reference at tau = 8.0 h: steady-state peak 17.61 mg/L at 1.54 h after dose, trough 11.09 mg/L
 
-Done. Figures in /Users/hanghang/MATH313_Project/figures
+==============================================================================
+PART G. Vietnamese data: diacerein 50 mg, ARTREIL (VN generic) vs artrodar (reference)
+==============================================================================
+
+ARTREIL (VN):
+  LM, textbook Jacobian (divides by (ka-ke)^2): converged=True, ka=0.2951 ke=0.2951, SSE=3.9176
+  LM, cancellation-free Jacobian             : converged=True, its=16, ka=0.295120 ke=0.295120 |ka-ke|=1.37e-08 V/F=5.50 L, SSE=3.9176, RMSE=0.511 ug/mL
+  Gauss-Newton, same Jacobian                : converged=False, its=1, last SSE=nan
+  degenerate model B t e^(-kt)               : B=2.6805 k=0.295120 SSE=3.9176 (same SSE -> the optimum lies on ka = ke)
+  merging criterion c = (B/3) sum r_i t_i^3 e^(-m t_i) at the diagonal fit = 19.53 > 0 -> the diagonal is a local minimum (pair merged)
+  SSE(delta) - SSE(0) ~ c delta^2 with c = 19.54;  at delta = 1e-4, 1e-2, 0.1: 1.95e-07, 2.23e-03, 2.47e-01
+  rank deficiency at the fit: |J_ka - J_ke + (V/F)/ka J_V/F| / |J_V/F| = 3.1e-07;  cond(J) = 2.61e+09
+  ke: fitted 0.2951 vs terminal phase (QR on ln C, t >= 6 h) 0.1305 vs published 0.1303 -> one-compartment model misspecified
+  with absorption lag: ka=0.4075 ke=0.4075 t_lag=0.742 h, RMSE=0.361 ug/mL (converged=True)
+  peak of the MEAN curve 4.00 ug/mL vs published mean of individual Cmax 5.36 (25% lower: averaging flattens the peak); model Tmax = 3.39 h vs published mean Tmax 3.11 h
+  naive Bateman formula at the fitted parameters: max relative error 1.3e-08
+
+artrodar (ref):
+  LM, textbook Jacobian (divides by (ka-ke)^2): converged=False, ka=0.3291 ke=0.3291, SSE=3.0828
+  LM, cancellation-free Jacobian             : converged=True, its=13, ka=0.329121 ke=0.329121 |ka-ke|=1.03e-08 V/F=5.18 L, SSE=3.0828, RMSE=0.453 ug/mL
+  Gauss-Newton, same Jacobian                : converged=False, its=1, last SSE=nan
+  degenerate model B t e^(-kt)               : B=3.1785 k=0.329121 SSE=3.0828 (same SSE -> the optimum lies on ka = ke)
+  merging criterion c = (B/3) sum r_i t_i^3 e^(-m t_i) at the diagonal fit = 13.99 > 0 -> the diagonal is a local minimum (pair merged)
+  SSE(delta) - SSE(0) ~ c delta^2 with c = 14.00;  at delta = 1e-4, 1e-2, 0.1: 1.40e-07, 1.60e-03, 1.79e-01
+  rank deficiency at the fit: |J_ka - J_ke + (V/F)/ka J_V/F| / |J_V/F| = 1.9e-07;  cond(J) = 3.25e+09
+  ke: fitted 0.3291 vs terminal phase (QR on ln C, t >= 6 h) 0.1290 vs published 0.1212 -> one-compartment model misspecified
+  with absorption lag: ka=0.6596 ke=0.3216 t_lag=0.725 h, RMSE=0.295 ug/mL (converged=True)
+  peak of the MEAN curve 4.07 ug/mL vs published mean of individual Cmax 5.47 (26% lower: averaging flattens the peak); model Tmax = 3.04 h vs published mean Tmax 2.57 h
+  naive Bateman formula at the fitted parameters: max relative error 5.7e-08
+
+Theoph (Part A) with the same criterion: best fit on ka = ke has SSE 470.85 (> 274.45), c = -2257.5 < 0 -> the diagonal is a saddle, so the minimisers form the mirror (flip-flop) pair
+
+==============================================================================
+PART H. Generic calibrated to the published Vietnamese T/R ratios
+==============================================================================
+F = 1.0128, solve Cmax ratio = 0.9800: ka ratio = 0.7744 (ka = 1.1543 /h)
+predicted Tmax ratio = 1.198  vs published arithmetic-mean Tmax ratio 3.11/2.57 = 1.210
+onset t1 = 40.3 min (+8.8 min vs reference), redosing t2 = 8.974 h (+22.0 min vs reference)
+
+Done. Figures in figures/ (PNG + PDF)
