@@ -54,7 +54,7 @@ def save(fig, name):
     """Save a figure as PNG (300 dpi) and as vector PDF for the poster."""
     fig.tight_layout()
     fig.savefig(os.path.join(FIG, name + ".png"), dpi=300)
-    fig.savefig(os.path.join(FIG, name + ".pdf"))
+    fig.savefig(os.path.join(FIG, name + ".pdf"), metadata={"CreationDate": None})
     plt.close(fig)
 
 
@@ -756,9 +756,13 @@ for name, fr, kr in PRODUCTS:
     say(f"  {name:34s} tau in [{tau_min:6.3f}, {tau_max:6.3f}] h  "
         f"(Brent: {len(hist_max)-1} its, secant: {len(hs)-2} its)")
 tau_demo = 8.0
-pk, tp = css_peak(tau_demo, D, KA, KE, VF)
-say(f"Reference at tau = {tau_demo} h: steady-state peak {pk:.2f} mg/L at {tp:.2f} h after dose, "
-    f"trough {css_trough(tau_demo, D, KA, KE, VF):.2f} mg/L")
+say(f"At tau = {tau_demo:g} h (the reference schedule), steady state:")
+for name, fr, kr in PRODUCTS:
+    ka, vf = KA * kr, VF / fr
+    pk, tp = css_peak(tau_demo, D, ka, KE, vf)
+    tr = css_trough(tau_demo, D, ka, KE, vf)
+    flag = "  > Ctox!" if pk > C_TOX else ("  < Cmin!" if tr < C_MIN else "")
+    say(f"  {name:34s} peak {pk:5.2f} mg/L at {tp:.2f} h after dose, trough {tr:5.2f} mg/L{flag}")
 
 fig, ax = plt.subplots(figsize=(10, 4.5))
 tgrid = np.linspace(0, 72, 3000)

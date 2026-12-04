@@ -1,7 +1,13 @@
 # Numerical Analysis of Therapeutic Dosing Windows
-### Root-finding, nonlinear least squares and conditioning for brand-name versus generic theophylline
+### Root-finding, nonlinear least squares and conditioning for brand-name versus generic drugs, with a Vietnamese case study
 
-*MATH313 Numerical Analysis, group project (revised version). All numbers below are produced by `pk_project.py`. See `results.txt`.*
+*MATH313 Numerical Analysis, group project. All numbers below are produced by `pk_project.py` (see `results.txt`). Statements and proofs of our mathematical results are in `math/proofs.tex`; "Thm/Prop n" below refers to that file.*
+
+---
+
+## Main conclusion
+
+**Two products that are "bioequivalent" (AUC and C_max ratios within 80–125%) can still differ a great deal in *when* the drug starts working and *when* the next dose is due.** The reason is that the rule does not constrain the absorption rate. The ASEAN guideline used in Vietnam even states that *"a statistical evaluation of t_max is not required."* Computing these two times is a root-finding problem. Its hardest numerical cases are exactly where the clinical risk is largest.
 
 ---
 
@@ -19,7 +25,7 @@ Regulators approve a generic as **bioequivalent** if, in a crossover study on he
 - **AUC** (total exposure), and
 - **C_max** (peak concentration)
 
-both lie in **80.00%–125.00%**. These criteria do not directly check *when* the drug starts working or *when* the next dose is due. For **narrow-therapeutic-index (NTI)** drugs, where C_min and C_tox are close together, those timing questions matter.
+both lie in **80.00%–125.00%**. These criteria do not directly check *when* the drug starts working or *when* the next dose is due.
 
 Two times describe a single dose:
 - **t₁ (onset time):** C(t) first rises through C_min;
@@ -27,15 +33,17 @@ Two times describe a single dose:
 
 Neither time has a closed form. Computing them, and understanding how reliable the computation is, is a root-finding problem.
 
-**Drug used.** Theophylline is an asthma/COPD drug and a textbook NTI drug.
-- Commonly cited target range: 5–15 mg/L (older sources: 10–20 mg/L).
-- Toxicity becomes frequent above about 20 mg/L.
+**Why this matters in Vietnam.**
+- About 80% of drugs used in public health facilities are generics.
+- In tenders, generics are grouped (Group 3 = proven bioequivalent), and the lowest price wins within a group. So hospitals switch products when tenders change. In 2019, for example, children with thalassemia at the HCMC Blood Transfusion and Hematology Hospital were moved from Exjade (originator) to Duritex (a domestic generic), which caused alarm among families.
+- Circular 07/2022/TT-BYT adopts the ASEAN BE guideline: 80–125%, tightened to 90–111.11% for narrow-therapeutic-index (NTI) drugs. The Pharmacy Law defines bioavailability as the *rate and extent* of absorption. In our model these are **k_a** and **F**, but only the extent (AUC) and the peak (C_max) are tested.
+- At Military Hospital 103, switching tacrolimus (an NTI drug) from the originator to a generic at the same dose lowered trough levels from 6.4 to 5.4 ng/mL (p = 0.0012).
 
-We use C_min = 5 mg/L and C_tox = 20 mg/L.
-
-**Data.** We use the classic `Theoph` dataset (Boeckmann, Sheiner & Beal, 1994):
-- 12 adults, each given one oral dose of about 4 mg/kg (268–321 mg);
-- 11 blood samples per person over 25 h.
+**Drugs and data.**
+- **Theophylline** (core). An asthma/COPD drug and a textbook NTI drug. Target range is commonly cited as 5–15 mg/L, with toxicity frequent above about 20 mg/L. We use C_min = 5 mg/L and C_tox = 20 mg/L.
+  - Data: the classic `Theoph` dataset (Boeckmann, Sheiner & Beal, 1994): 12 adults, one oral dose of about 4 mg/kg, and 11 blood samples each over 25 h.
+- **Diacerein, Vietnam** (case study). Mean (± SD) plasma concentrations of its active metabolite rhein, for **ARTREIL** (Davipharm, Vietnam) and the reference **artrodar**. The data come from a crossover BE study in 14 healthy Vietnamese volunteers (Nguyen et al., 2017, Table 3).
+  - Diacerein has no onset threshold in hours. We use it for model fitting and to test the claims about T_max, not to compute t₁ and t₂.
 
 ## 2. History (short)
 - **Bateman (1910)** solved the equations of a two-step radioactive decay chain.
@@ -57,19 +65,25 @@ Here C(t) = X_b/V, where V is the volume of distribution and k_e is the eliminat
 
 Only V/F, not V and F separately, can be identified from oral data.
 
-**Closed-form peak and exposure:**
-- T_max = ln(k_a/k_e)/(k_a − k_e)
-- C_max = C(T_max)
-- AUC = D/((V/F)·k_e)
+**Shape (Lemma 1).**
+- T_max = ln(k_a/k_e)/(k_a − k_e).
+- C_max = (D/(V/F))·e^(−k_e T_max).
+- C″(T_max) = −k_a k_e C_max.
+- AUC = D/((V/F)·k_e).
+- C is concave on (0, 2T_max) and convex on (2T_max, ∞): **the inflection point is exactly 2·T_max.**
 
 **Equation to solve:** f(t) = C(t) − C_min = 0.
 
-**Number of roots.** C(0) = 0. C is strictly increasing on (0, T_max), strictly decreasing on (T_max, ∞), and tends to 0 as t → ∞. Therefore:
-- if C_max > C_min, there are exactly two roots, t₁ ∈ (0, T_max) and t₂ ∈ (T_max, ∞), by the intermediate value theorem plus monotonicity on each piece;
+**Number of roots (Thm 2).** C(0) = 0. C is strictly increasing on (0, T_max), strictly decreasing on (T_max, ∞), and tends to 0 as t → ∞. Therefore:
+- if C_max > C_min, there are exactly two simple roots, t₁ ∈ (0, T_max) and t₂ ∈ (T_max, ∞);
 - if C_max = C_min, there is one double root at T_max;
-- if C_max < C_min, there is no root (the dose never works).
+- if C_max < C_min, there is no root.
 
-Note: C is *not* globally concave. It has an inflection point at 2·T_max.
+**A hidden symmetry (Prop 14).** With B = D·k_a/(V/F), m = (k_a + k_e)/2 and δ = (k_a − k_e)/2,
+
+  C(t) = B·e^(−mt)·sinh(δt)/δ,
+
+which is **even in δ**. The swap δ ↔ −δ is the flip-flop map (k_a, k_e) ↔ (k_e, k_a). At δ = 0 the model becomes C = B·t·e^(−mt).
 
 ## 4. Numerical methods (Sauer, *Numerical Analysis*, 3rd ed.)
 
@@ -81,12 +95,24 @@ Note: C is *not* globally concave. It has an inflection point at 2·T_max.
 | | Fixed-point iteration | 1.2 | linear, S = \|g′(t\*)\| |
 | | Newton; modified Newton for double roots | 1.4 | p = 2 (Thm 1.11); p = 1, S = (m−1)/m (Thm 1.12); quadratic again with step ×m (Thm 1.13) |
 | | Secant, Brent | 1.5 | p ≈ 1.618; bracketed superlinear |
+| | **Safeguarded Newton (ours)** | 1.4 + 1.1 | always converges, eventually quadratic (Thm 6) |
+| Extremes over the BE region | Brent in ln k_a + golden-section search | 1.5, 13.1 | reduction to 1-D (Thm 12) |
 | Accuracy and sensitivity | Forward/backward error, root sensitivity | 1.3 | Δt\* ≈ −ΔC(t\*)/C′(t\*) |
-| Evaluating C safely | Loss of significance, `expm1` rewrite | 0.4 | — |
+| Evaluating C and its Jacobian safely | Loss of significance, `expm1` and series rewrite | 0.4 | — |
+
+All methods are implemented by us. SciPy is used only to cross-check.
 
 **Fixed-point maps.** Each root needs its own map:
 - For t₂: g₂(t) = −(1/k_e)·ln(C_min/A + e^(−k_a t)), with |g₂′(t₂)| = (k_a/k_e)·e^(−(k_a−k_e)t₂).
 - For t₁: g₁(t) = −(1/k_a)·ln(e^(−k_e t) − C_min/A), with |g₁′(t₁)| = (k_e/k_a)·e^((k_a−k_e)t₁).
+
+**Our own contributions** (beyond applying textbook methods):
+1. Exact regions where Newton converges, and where it converges to the *wrong* root (Thms 3–4).
+2. A safeguarded Newton with closed-form brackets that provably always converges (Prop 5, Thm 6).
+3. Monotonicity propositions that turn the 2-D bioequivalence scan into 1-D root-finding and give exact extremes (Props 7–9, Thm 12).
+4. An asymptotic formula for how the therapeutic window closes near the double root (Prop 13).
+5. A criterion for when the two flip-flop least-squares minimisers merge, an exact rank deficiency, and a cancellation-free Jacobian (Thm 15, Props 16–17).
+6. An inverse problem: recover a generic's (F, k_a) from published ratios, validated against the published T_max ratio (Prop 18).
 
 ## 5. Results
 
@@ -96,11 +122,11 @@ Note: C is *not* globally concave. It has an inflection point at 2·T_max.
 - These are physiologically realistic (theophylline V ≈ 0.5 L/kg). They agree with `scipy.optimize.least_squares` to every printed digit.
 - From a good start, Gauss–Newton converges in 9 iterations and LM in 8.
 - From a poor start (k_a = 5, k_e = 0.5, V/F = 1), **Gauss–Newton blows up after one step (NaN)**, while **LM converges** in 13 iterations.
-- **Non-uniqueness ("flip-flop").** (k_a, k_e, V/F) and (k_e, k_a, V/F·k_e/k_a) give *identical* curves. The LS problem therefore has two global minimisers with the same SSE (274.45). Data alone cannot tell absorption from elimination; physiology (k_a > k_e) chooses.
+- **Non-uniqueness ("flip-flop").** (k_a, k_e, V/F) and (k_e, k_a, V/F·k_e/k_a) give *identical* curves. The LS problem therefore has two global minimisers with the same SSE (274.45). Data alone cannot tell absorption from elimination; physiology (k_a > k_e) chooses. Section G explains *when* this pair exists.
 - **Conditioning of the fit:** cond(J) = 38.6 and cond(JᵀJ) = 1486 = cond(J)². This shows concretely why Sauer recommends QR over the normal equations.
 - **Between-patient variability** (12 individual fits): t₁ ranges from 6 to 69 min and t₂ from 5.3 to 15.0 h.
 
-### B. Computing t₁ and t₂ for the reference product, Fig. 2
+### B. Computing t₁ and t₂ for the reference product, Figs. 2–3
 For a 320 mg dose in a 70 kg patient:
 - T_max = 2.073 h, C_max = 7.99 mg/L, AUC = 117.7 mg·h/L;
 - **t₁\* = 0.52525 h (31.5 min)**, **t₂\* = 8.60781 h**, effective window 8.08 h.
@@ -114,15 +140,23 @@ Iterations needed to reach |e_k| < 10⁻¹²:
 | Secant | 8 (9) | 8 (9) | ≈ 1.6 |
 | Brent | 8 (10) | 7 (11) | superlinear |
 | Newton, t₀ = 0 / 12 h | 5 (12) | 4 (10) | → 2.000 |
+| Safeguarded Newton (ours), same brackets | 5 (14) | 4 (12) | → 2.000 |
 
 - **Fixed-point detail.** For t₂ the map is extremely contractive (|g₂′| ≈ 10⁻⁴), so it is fastest. Using the *t₂-map for t₁* fails, because |g₂′(t₁)| = 8.87 > 1.
 - **Check of Thm 1.11.** For t₂ from t₀ = 12 h, the ratio |e_k|/|e_{k−1}|² = 0.0439, 0.0394, 0.03998, 0.0401. Theory gives M = |f″/(2f′)| = 0.03999.
 
 **Where Newton goes (Fig. 3).** We ran Newton from 3,001 starting points t₀ ∈ [0, 30] h:
-- 42% converge to t₁;
-- 57% converge to t₂;
-- about 1% fail: starts near T_max, where f′ ≈ 0, produce huge steps. For example, t₀ = 1.05·T_max jumps to 34.9 h.
-- Starts later than about 19.5 h converge to **t₁, the wrong root** for a "when to redose" question. Bracketing methods (bisection, Brent) cannot do this.
+- 42% converge to t₁ and 57% to t₂;
+- about 1% fail: starts near T_max, where f′ ≈ 0, produce huge steps. For example, t₀ = 1.05·T_max jumps to 34.9 h;
+- starts later than about 19.4 h converge to **t₁, the wrong root** for a "when to redose" question.
+
+**Why, exactly (our analysis, Thms 3–4).**
+- Because f is concave before 2T_max and convex after, Newton converges **monotonically** to t₁ from every t₀ ≤ t₁, and to t₂ from every t₀ ∈ [2T_max, t₂] = [4.15, 8.61] h. Checked: 201/201 starts in each interval.
+- For t₀ > t₂ the Newton map is decreasing. Every start up to t_A = 17.86 h (where N(t_A) = 2T_max) reaches t₂, and no start beyond t_B = 19.53 h (where N(t_B) = T_max) does. The observed boundary, 19.38 h, lies inside this proven interval (shaded in Fig. 3).
+
+**A safe default (Prop 5, Thm 6).**
+- The brackets [0, T_max] and [T_max, ln(A/C_min)/k_e] are known in closed form. The upper end is within 7·10⁻⁵ h of t₂, so it is itself an excellent approximation.
+- Our safeguarded Newton takes the Newton step when it stays inside the bracket and bisects otherwise. From the same 3,001 starts it reaches the **intended root 100% of the time**, with a median of 3 and a maximum of 8 iterations.
 
 ### C. Generic formulations: sensitivity and conditioning, Fig. 4
 
@@ -136,7 +170,7 @@ Iterations needed to reach |e_k| < 10⁻¹²:
 - t₂ is very sensitive in absolute terms, because the curve crosses C_min slowly there (C′(t₂) = −0.40 versus C′(t₁) = +6.0).
 - **Onset depends on absorption speed; redosing depends on bioavailability.**
 
-**Products tested.** Each generic is the reference with F and k_a scaled.
+**Products tested.** Each generic is the reference with F and k_a scaled (hypothetical products):
 
 | Product | F ratio | k_a | C_max (% ref) | AUC (% ref) | t₁ (min) | t₂ (h) | window (h) | 80–125%? |
 |---|---|---|---|---|---|---|---|---|
@@ -146,13 +180,23 @@ Iterations needed to reach |e_k| < 10⁻¹²:
 | Generic C (fast, high exposure) | 1.15 | 2.385 | 9.64 (120.7) | 115 | 15.8 | 10.09 | 9.83 | yes |
 | Product X | 0.85 | 0.745 | 6.13 (76.7) | 85 | 88.9 | 7.21 | 5.72 | **no** |
 
-**Map of the bioequivalent region.** Scanning all (F, k_a) whose C_max and AUC ratios lie in 80–125%:
-- **onset time can shift from −29 to +170 min**;
-- **redosing time can shift from −3.3 h to +6.1 h**.
-- With the tighter 90–111.11% limits used for NTI drugs (e.g. by the EMA), the shifts are still −28…+64 min and −1.9…+2.9 h.
-- **The criteria place no upper limit on k_a.** As k_a → ∞, C_max → D/(V/F), which is only 1.18× the reference value. So an arbitrarily fast-absorbing generic still passes.
+**The rule places no upper limit on absorption speed (Prop 7).** C_max = (D/(V/F))·exp(−g(k_a/k_e)) with g(r) = ln r/(r−1) strictly decreasing. So C_max increases with k_a, but only up to D/(V/F), which is **1.18×** the reference value. An arbitrarily fast-absorbing generic therefore still passes.
 
-*Caveat:* real bioequivalence is judged on confidence intervals from volunteer studies. Our scan uses point values for one typical patient, so it shows what the criteria *permit*, not what real generics *do*.
+**Exact extremes over the bioequivalence region (Props 8–9, Thm 12).**
+- We prove that t₁ decreases with F and with k_a, and that t₂ increases with F. So the largest t₁ lies on the boundary curve where C_max ratio = lower limit, and the smallest is approached as k_a → ∞.
+- This reduces the problem to a one-dimensional search, with each evaluation a root-finding problem (Brent in ln k_a).
+- For t₂ we also need t₂ to decrease with k_a. This is verified numerically (0 violations on 41 slices) but not proved, so the t₂ extremes are conditional on it.
+
+| Limits | Onset shift t₁ − t₁^ref | Redosing shift t₂ − t₂^ref |
+|---|---|---|
+| 80–125% (standard) | **(−31.5, +172.2] min** | **(−3.5 h, +6.2 h]** (−208.5 to +369.3 min) |
+| 90–111.11% (NTI, EMA/ASEAN) | (−31.5, +65.5] min | (−2.0 h, +2.9 h] (−120.3 to +175.1 min) |
+
+- The lower ends are **not attained**: they are limits as k_a → ∞. In particular, **onset can become practically instantaneous** while the product still passes.
+- Both maxima occur at the corner where AUC = upper limit and C_max = lower limit.
+- A grid scan up to 10× the reference k_a gave −28.8…+169.7 min and −199.8…+368.2 min. It misses the k_a → ∞ limits.
+
+*Caveat:* real bioequivalence is judged on confidence intervals from volunteer studies. Our analysis uses point values for one typical patient, so it shows what the criteria *permit*, not what real generics *do*.
 
 ### D. Double root: when the peak only just touches C_min, Fig. 5
 - At the critical bioavailability F_c = C_min/C_max = 0.626028700…, the two roots merge at T_max. There f = f′ = 0 and f″ = −k_a·k_e·C_min = −0.597 ≠ 0, so the multiplicity is m = 2.
@@ -161,8 +205,12 @@ Iterations needed to reach |e_k| < 10⁻¹²:
 - **Accuracy is limited to about √ε_mach.** Near a double root f(t) ≈ ½f″(t − T_max)², and f is computed with error ≈ ε·C_min. So any t with |t − T_max| ≲ √(2ε·C_min/|f″|) ≈ 6·10⁻⁸ looks like a root.
 - **Extreme ill-conditioning.**
   - Lowering F by one part in a million (F = F_c(1 − 10⁻⁶)) makes the root **disappear**.
-  - The window width behaves as t₂ − t₁ ∝ (C_max − C_min)^(1/2); the fitted log–log slope is 0.5000.
-  - So the sensitivity of the window grows without bound as the margin → 0. Clinically: when a dose barely reaches the effective level, tiny formulation differences decide whether it works at all.
+  - **Window asymptotics (Prop 13).** With C_max = C_min(1 + μ),
+
+      t₂ − t₁ ≈ 2·√(2μ / ((1 + μ)·k_a·k_e)).
+
+    The ratio of the computed width to this formula is 1.00000002, 1.00012 and 1.012 for μ = 10⁻⁸, 10⁻⁴, 10⁻², and the fitted log–log slope is 0.5000.
+  - So d(t₂ − t₁)/dμ ≈ √(2/(k_a k_e μ)) → ∞. Clinically: when a dose barely reaches the effective level, tiny formulation differences decide whether it works at all.
 
 ### E. Loss of significance when k_a → k_e (slow-release products), Fig. 6
 The naive formula subtracts two almost equal exponentials. Its relative error at t = 4 h:
@@ -176,7 +224,7 @@ The error grows like ε/(Δk·t), measured against a 60-digit `Decimal` referenc
 
   e^(−k_e t) − e^(−k_a t) = −e^(−k_e t)·expm1(−(k_a − k_e)t),
 
-and its limit at Δk = 0 is the degenerate model C = (D/(V/F))·k·t·e^(−kt).
+and its limit at Δk = 0 is the degenerate model C = (D/(V/F))·k·t·e^(−kt). Section G shows that real data land exactly in this regime.
 
 ### F. Repeated dosing: choosing the dosing interval τ, Fig. 7
 With a dose every τ hours, the concentration approaches a steady state with closed form
@@ -194,20 +242,78 @@ The steady-state peak time also has a closed form. Choosing τ means solving two
 | Generic B | 5.42 – 12.59 | 14.5 / 9.7 |
 | Generic C | 8.50 – 14.69 | **20.9** / 12.5 |
 
-A patient stable on the reference every 8 h who is switched to the (bioequivalent) Generic C would have steady-state peaks above 20 mg/L. Brent solves each τ-equation in 9–10 iterations and secant in 8–9.
+A patient stable on the reference every 8 h who is switched to the (bioequivalent) Generic C would have steady-state peaks above 20 mg/L (Fig. 7). Brent solves each τ-equation in 9–10 iterations and secant in 8–9. The trough condition is the same quantity the tacrolimus switch study at Military Hospital 103 found to drop after switching.
 
-## 6. Discussion
-- **Method choice.** Newton is fastest near a simple root but must be started on the correct side of T_max. Brent gives near-Newton speed with a guarantee, so it is the right default for an automated dosing tool. Fixed-point iteration is excellent for t₂ but useless for t₁ unless the map is changed.
-- **The numerical difficulty is in the problem, not the algorithm.**
-  - t₂ is poorly conditioned in absolute terms because the curve is flat there.
-  - The window is unboundedly ill-conditioned when C_max ≈ C_min.
-  - The fit has two minimisers.
-  - The formula cancels catastrophically when k_a ≈ k_e.
-- **Clinical message.** AUC and C_max bioequivalence do not constrain onset time, and only loosely constrain redosing time. Root-finding on the full concentration curve exposes this.
-- **Limitations.** One-compartment model; a single typical patient; point estimates instead of the statistical bioequivalence test; illustrative C_min and C_tox thresholds. This is not clinical advice.
+### G. Vietnamese data: diacerein, ARTREIL (VN generic) vs artrodar, Fig. 8
+The published study found the two products bioequivalent: C_max ratio 98.0% (90% CI 93.4–102.8) and AUC₀₋t ratio 101.3% (90.2–113.8). But **mean T_max was 3.11 h for the generic versus 2.57 h for the reference**. This is exactly the kind of difference the rule does not test.
+
+Fitting the one-compartment model to the mean curves:
+
+| | ARTREIL (VN) | artrodar (ref) |
+|---|---|---|
+| Best Bateman fit | k_a = k_e = 0.2951, \|k_a − k_e\| ≈ 10⁻⁸ | k_a = k_e = 0.3291, \|k_a − k_e\| ≈ 10⁻⁸ |
+| RMSE (µg/mL) | 0.51 | 0.45 |
+| k_e from terminal phase (QR on ln C, t ≥ 6 h) | 0.1305 (published 0.1303) | 0.1290 (published 0.1212) |
+| Model T_max | 3.39 h | 3.04 h |
+| With absorption lag | k_a = k_e = 0.41, t_lag 0.74 h, RMSE 0.36 | k_a = 0.66, k_e = 0.32, t_lag 0.73 h, RMSE 0.30 |
+
+**The flip-flop pair merges (Thm 15).**
+- Because the model is even in δ = (k_a − k_e)/2, the diagonal k_a = k_e is always a stationary point of the least-squares objective. It is a local minimum exactly when
+
+  c = (B/3)·Σᵢ rᵢ tᵢ³ e^(−m tᵢ) > 0,
+
+  where rᵢ are the residuals of the degenerate fit B·t·e^(−mt). In that case the profile is SSE(δ) − SSE(0) ≈ c·δ².
+- Vietnamese data: **c = 19.53 and 13.99 > 0**. The two flip-flop minimisers have merged into one "double minimum" on k_a = k_e (Fig. 8, right; direct profiles give 19.54 and 14.00). This is the least-squares analogue of the double root of Part D.
+- Theoph data (Part A): **c = −2257.5 < 0**. There the diagonal is a saddle (SSE 470.85 against 274.45), so the minimisers form the separate flip-flop pair.
+- **One criterion explains both datasets.** Note that c lives entirely in the residual term Σ rᵢ ∂²Cᵢ, which is exactly the term Gauss–Newton drops.
+
+**Numerical consequences.**
+- At k_a = k_e the Jacobian is **exactly rank-deficient**: J_ka − J_ke + (V/F)/k_a · J_V/F = 0 (Prop 16). At the fits, cond(J) ≈ 3·10⁹.
+- The textbook Jacobian divides by (k_a − k_e)², so it is useless there; with it, LM fails to converge for artrodar. We derived a cancellation-free Jacobian (series for ψ′, Prop 17). With it, LM converges in 13–16 iterations. Gauss–Newton fails.
+
+**Interpretation.**
+- The fitted k_e (0.30–0.33 h⁻¹) is about **2.5×** the terminal-phase k_e (0.13 h⁻¹). So k_a ≈ k_e here is not a slow-release product; it signals that the **one-compartment model is misspecified** for these data.
+- Mean curves also distort the peak: the peak of the mean curve (4.0 µg/mL) is about 25% below the published mean of individual C_max (5.4 µg/mL), because averaging subjects with different T_max flattens it.
+
+### H. A generic calibrated to published Vietnamese ratios
+Instead of choosing (F, k_a) by hand, we solved the inverse problem (Prop 18):
+- F = AUC ratio = 1.0128;
+- k_a from C_max ratio(k_a) = 0.98/1.0128, which is unique because C_max ratio is increasing in k_a. Solved by Brent: k_a ratio = 0.7744.
+
+The model then **predicts** a T_max ratio of **1.198**. The published ratio of mean T_max is 3.11/2.57 = **1.210**. A theophylline generic with the same AUC and C_max ratios would start working 8.8 min later and need redosing 22 min later. That is a small shift, but one produced by a product with near-perfect AUC and C_max ratios.
+
+## 6. Conclusions
+
+1. **Bioequivalent does not mean interchangeable in time.**
+   - Within the 80–125% rule, the onset time of a typical theophylline patient (31.5 min) can range from practically instantaneous to almost 3.5 h, and the redosing time (8.6 h) can shift by −3.5 h to +6.2 h.
+   - The tighter NTI limits narrow but do not remove this: onset up to +66 min, redosing −2.0 to +2.9 h.
+   - The cause is structural. C_max saturates at 1.18× the reference as absorption speeds up, so the rule never limits k_a.
+2. **Timing differences turn into safety problems under repeated dosing.** A bioequivalent fast generic taken on the reference schedule (every 8 h) reaches 20.9 mg/L, above the toxic threshold.
+3. **Real Vietnamese data show the gap.** ARTREIL and artrodar pass on AUC and C_max, yet differ in T_max (3.11 vs 2.57 h). Our calibrated model reproduces that ratio (1.198 vs 1.210).
+4. **The numerical difficulty is in the problem, not the algorithm.**
+   - t₂ is poorly conditioned in absolute terms because the curve is flat there.
+   - The window is unboundedly ill-conditioned when C_max ≈ C_min (width ∝ √μ).
+   - The fit has two minimisers, or one degenerate double minimum.
+   - The formula and its Jacobian cancel catastrophically when k_a ≈ k_e.
+   - These hard cases coincide with the clinically risky ones: doses that barely work, and products whose absorption is unusual.
+5. **Method choice.**
+   - Newton is fastest near a simple root, but it can silently return the *wrong* root; we characterised exactly when.
+   - Brent, or our safeguarded Newton with closed-form brackets, gives near-Newton speed with a guarantee. That is the right default for an automated dosing tool.
+   - Fixed-point iteration is excellent for t₂ but useless for t₁ unless the map is changed.
+   - For fitting, use LM with a cancellation-free Jacobian. Gauss–Newton is unreliable from poor starts and breaks down when k_a ≈ k_e.
+6. **Theory beats scanning.** Monotonicity propositions turned a 2-D grid scan into a few 1-D root-finding problems. This gave exact extremes and exposed the instantaneous-onset limit that the grid missed.
+
+**Limitations.**
+- One-compartment model, for a single typical patient.
+- Point estimates instead of the statistical (90% CI) bioequivalence test.
+- Theophylline generics are hypothetical: they show what the rule *permits*, not what marketed generics *do*.
+- Illustrative C_min and C_tox.
+- The Vietnamese data are mean curves, and the analyte is a metabolite.
+- Monotonicity of t₂ in k_a is verified numerically but not proved.
+- This is not clinical advice.
 
 ## 7. References
-1. Sauer, T. (2018). *Numerical analysis* (3rd ed.). Pearson. Sections 0.4, 1.1–1.5, 4.1, 4.3, 4.5.
+1. Sauer, T. (2018). *Numerical analysis* (3rd ed.). Pearson. Sections 0.4, 1.1–1.5, 4.1, 4.3, 4.5, 13.1.
 2. Bateman, H. (1910). The solution of a system of differential equations occurring in the theory of radioactive transformations. *Proceedings of the Cambridge Philosophical Society, 15*, 423–427.
 3. Dost, F. H. (1953). *Der Blutspiegel: Kinetik der Konzentrationsabläufe in der Kreislaufflüssigkeit*. Thieme.
 4. Boeckmann, A. J., Sheiner, L. B., & Beal, S. L. (1994). *NONMEM users guide: Part V*. University of California, San Francisco. (Source of the `Theoph` data, R package `datasets`.)
@@ -216,5 +322,12 @@ A patient stable on the reference every 8 h who is switched to the (bioequivalen
 7. U.S. Food and Drug Administration. Generic drugs and bioequivalence (presentation). fda.gov.
 8. European Medicines Agency (2010). *Guideline on the investigation of bioequivalence* (CPMP/EWP/QWP/1401/98 Rev. 1). (90.00–111.11% for NTI drugs.)
 9. Brent, R. P. (1973). *Algorithms for minimization without derivatives*. Prentice-Hall.
+10. Nguyen, G. T. H., et al. (2017). Bioequivalence study of diacerein 50 mg capsules in healthy Vietnamese volunteers. *Mahidol University Journal of Pharmaceutical Sciences, 44*(1).
+11. ASEAN (2015). *ASEAN guideline for the conduct of bioequivalence studies.*
+12. Bộ Y tế (2022). *Thông tư 07/2022/TT-BYT* quy định thuốc phải thử tương đương sinh học.
+13. Bộ Y tế (2025). *Thông tư 40/2025/TT-BYT* về đấu thầu thuốc tại cơ sở y tế công lập.
+14. Dân trí (2019). Bệnh nhân bất ngờ bị đổi thuốc (Exjade → Duritex), 3 Apr 2019.
+15. Đại biểu Nhân dân (2025). Chính sách thông thoáng để phát triển thuốc generic.
+16. Tacrolimus originator-to-generic switch in kidney-transplant patients, Military Hospital 103. *Tạp chí Y Dược lâm sàng 108.*
 
-*(Before submission, check every reference against the original source, and check the theorem numbers against your edition of Sauer.)*
+*(Before submission: check every reference against the original source (README §7 checklist), and check the Sauer theorem and section numbers against your edition.)*

@@ -161,7 +161,12 @@ Maintenance dose 320 mg / 70 kg; find tau_min (peak = Ctox) and tau_max (trough 
   Generic B: at the lower BE edge    tau in [ 5.417, 12.594] h  (Brent: 9 its, secant: 8 its)
   Generic C: fast, high exposure     tau in [ 8.499, 14.689] h  (Brent: 10 its, secant: 9 its)
   Product X: fails BE (Cmax < 80%)   tau in [ 5.323, 12.833] h  (Brent: 9 its, secant: 8 its)
-Reference at tau = 8.0 h: steady-state peak 17.61 mg/L at 1.54 h after dose, trough 11.09 mg/L
+At tau = 8 h (the reference schedule), steady state:
+  Reference (fitted typical patient) peak 17.61 mg/L at 1.54 h after dose, trough 11.09 mg/L
+  Generic A: slower dissolution      peak 16.07 mg/L at 2.04 h after dose, trough 10.95 mg/L
+  Generic B: at the lower BE edge    peak 14.51 mg/L at 1.93 h after dose, trough  9.70 mg/L
+  Generic C: fast, high exposure     peak 20.90 mg/L at 1.15 h after dose, trough 12.49 mg/L  > Ctox!
+  Product X: fails BE (Cmax < 80%)   peak 14.16 mg/L at 2.23 h after dose, trough  9.97 mg/L
 
 ==============================================================================
 PART G. Vietnamese data: diacerein 50 mg, ARTREIL (VN generic) vs artrodar (reference)
