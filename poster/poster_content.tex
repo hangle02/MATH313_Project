@@ -1,0 +1,147 @@
+% Poster CONTENT (text only, no layout) for review. Mirrors poster.tex: same panels, same wording.
+% Final poster: ONE page, 80 cm x 120 cm, portrait. Left column: Problem, Mathematical Theory,
+% References. Right column: Results, Discussion, Mathematical Edge Cases.
+% Every number is printed in ../results.txt: problem/theory -> Parts A, B, B2; edge cases -> D, E;
+% results -> C, F, H. When the poster text changes, update this file too.
+% Compile: cd poster && tectonic -X compile poster_content.tex
+\documentclass[11pt,a4paper]{article}
+\input{../report/preamble}
+\definecolor{ink}{HTML}{1F2F5C}\definecolor{muted}{HTML}{555555}
+\newcommand{\head}[1]{\section*{#1}}
+\newcommand{\sub}[1]{\subsection*{#1}}
+\newcommand{\fig}[3][1]{\par\textcolor{notegray}{\small Figure on poster: \texttt{\detokenize{#2}}. Caption: #3}\par}
+\newcommand{\bibentry}[1]{\par\noindent\hangindent=2em\hangafter=1 #1}
+\newcommand{\teamnames}{Member 1, Member 2, Member 3}
+\newcommand{\instructor}{PROF. ...}
+\begin{document}
+
+% ---- panel: header ----
+\begin{center}
+{\color{ink}\bfseries\LARGE SAME DOSE, DIFFERENT CLOCK\par}
+\vspace{0.3em}
+{\color{ink}\large How far can bioequivalent generics move the therapeutic window?\par}
+\vspace{0.6em}
+{\color{ink} MATH313: NUMERICAL ANALYSIS \quad|\quad INSTRUCTOR: \instructor
+ \qquad Team: \teamnames\par}
+\end{center}
+
+% ---- panel: intro ----
+\head{Problem}
+\sub{Background}
+A generic drug has the same molecule and dose as the brand, but different inactive ingredients, so it can be absorbed
+at a different speed ($k_a$) and in a different amount ($F$). In Vietnam about 80\% of drugs in public hospitals are
+generics (Tùng Dương, 2025).
+\sub{Problem statement}
+A generic is approved if its AUC and $\Cmax$ lie within \textbf{80--125\%} of the brand. The absorption
+\emph{rate} is not tested: ``a statistical evaluation of $t_{\max}$ is not required'' (ASEAN, 2015, p.~20). So two
+approved products may differ in \emph{when} the drug starts working ($t_1$) and \emph{when} the next dose is due
+($t_2$). Neither time has a closed form: both must be computed numerically.
+\sub{Research question}
+\textbf{For a generic that passes the 80--125\% rule, how far can $t_1$ and $t_2$ move from the brand's, and which
+numerical methods compute them reliably?}
+
+% ---- panel: theory ----
+\head{Mathematical Theory}
+\sub{The Bateman model}
+After an oral dose (Bateman, 1910; Dost, 1953),
+\[
+C(t)=\frac{D\,k_a}{(\VF)(k_a-k_e)}\bigl(e^{-k_e t}-e^{-k_a t}\bigr).
+\]
+The drug works while $C(t)\ge\Cmin=5$\,mg/L (Hospira, 2008), so $t_1, t_2$ are the two roots of
+$f(t)=C(t)-\Cmin=0$, which have no closed form.
+
+\sub{Fitting the data (Sauer Ch.\,4)}
+$k_a, k_e, \VF$ are fitted to the \texttt{Theoph} data (Boeckmann et al., 1994) by Gauss--Newton and
+Levenberg--Marquardt, solved with QR: $\mathrm{cond}(J)=38.6$, while the normal equations would have
+$\mathrm{cond}(J^{\mathsf T}J)=1486$.
+\fig{fig1_data_and_fit.pdf}{12 patients and the fitted model (left); convergence of the fit (right).}
+
+\sub{Root-finding and convergence (Sauer Ch.\,1)}
+Iterations to find $t_2$: bisection 43, fixed point 3, secant 8, Brent 7, Newton 4.
+Newton is quadratic, $e_{k+1}\approx M e_k^2$ with $M=|f''/(2f')|$: predicted $M=0.03999$, observed $0.0401$.
+\fig{fig2_convergence.pdf}{Convergence history to $|e_k|<10^{-12}$.}
+
+\sub{Where Newton converges}
+Newton can jump to the wrong root: a start just after the peak gives ``$t_1$'' $=34.87$\,h. We prove that past $t_2$,
+Newton converges from every start up to 17.86\,h and from none beyond 19.53\,h.
+
+\sub{Safeguarded Newton}
+Each iterate stays inside a sign-change bracket $[\Tm,\ \ln(A/\Cmin)/k_e]$ whose ends are known in closed form; if a
+Newton step leaves the bracket, we bisect instead. Bracketing Newton is a classical idea; the closed-form bracket and
+the convergence proof are ours. It converged to the intended root from 100\% of 3001 starts (median 3, at most 8
+iterations).
+
+% ---- panel: results ----
+\head{Results}
+We prove three monotonicity results that reduce the search over all bioequivalent $(F,k_a)$ to 1-D problems
+(Brent and golden-section search), giving the exact range:
+
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+Shift vs brand (min) & 80--125\% & 90--111\% (NTI)\\
+\midrule
+Onset $t_1$ & $-31.5$ to $+172.2$ & $-31.5$ to $+65.5$\\
+Redosing $t_2$ & $-208.5$ to $+369.3$ & $-120.3$ to $+175.1$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\fig{fig4_bioequivalence_map.pdf}{Shift of $t_1$ (left) and $t_2$ (right). Inside the solid line: bioequivalent.}
+
+\textbf{A bioequivalent generic can make the next dose due up to 369 minutes later.}
+
+\fig{fig7_multiple_dosing.pdf}{Dosing every 8\,h: a bioequivalent generic (pink) peaks at 20.90\,mg/L, above the
+toxic level of 20\,mg/L.}
+
+\textbf{Vietnamese data} (diacerein; Nguyen et al., 2017): the published AUC and $\Cmax$ ratios explain only about
+3--5\% of the observed 21\% difference in $\Tm$.
+
+% ---- panel: disc ----
+\head{Discussion}
+\sub{Findings}
+\begin{itemize}
+\item The 80--125\% rule controls \emph{how much} drug reaches the blood, not \emph{when}.
+\item The hardest numerical cases are also the riskiest clinically.
+\item Fast methods (Newton) can fail; robust ones (Brent, safeguarded Newton) are needed.
+\end{itemize}
+\sub{Limitations}
+One-compartment model; the upper end for $t_2$ relies on a monotonicity step checked numerically, not proved.
+Not clinical advice.
+\sub{Future development}
+\begin{itemize}
+\item Prove the remaining monotonicity step.
+\item Two-compartment models; individual (not mean) patient data.
+\end{itemize}
+
+% ---- panel: edge ----
+\head{Mathematical Edge Cases}
+\textbf{Double root} ($\Cmax=\Cmin$): Newton drops to linear convergence (error ratio $\to1/2$); modified Newton
+restores order 2.
+
+\textbf{Cancellation} ($k_a\approx k_e$): the formula subtracts nearly equal numbers; rewriting it with
+\texttt{expm1} keeps full accuracy.
+\fig{fig5_double_root.pdf}{Double root: Newton vs modified Newton (left); the window shrinks like
+$\sqrt{\text{margin}}$ (right).}
+
+% ---- panel: refs ----
+\head{References}
+{\scriptsize\setlength{\parskip}{0.2em}
+\bibentry{ASEAN. (2015). \emph{ASEAN guideline for the conduct of bioequivalence studies} (Rev.~1).}
+\bibentry{Bateman, H. (1910). The solution of a system of differential equations occurring in the theory of
+radioactive transformations. \emph{Proceedings of the Cambridge Philosophical Society, 15}, 423--427.}
+\bibentry{Boeckmann, A. J., Sheiner, L. B., \& Beal, S. L. (1994). \emph{NONMEM users guide: Part V}. NONMEM Project
+Group, University of California, San Francisco.}
+\bibentry{Dost, F. H. (1953). \emph{Der Blutspiegel: Kinetik der Konzentrationsabläufe in der
+Kreislaufflüssigkeit}. Thieme.}
+\bibentry{Hospira, Inc. (2008). \emph{Theophylline in 5\% dextrose injection, USP} [Package insert]. U.S. Food and
+Drug Administration.}
+\bibentry{Nguyen, G. T. H., Le, N. T. A., Tran, H. T. T., \& Nguyen, V. N. (2017). Bioequivalence study of diacerein
+50 mg capsules in healthy Vietnamese volunteers. \emph{Mahidol University Journal of Pharmaceutical Sciences, 44}(1),
+32--39.}
+\bibentry{Sauer, T. (2018). \emph{Numerical analysis} (3rd ed.). Pearson.}
+\bibentry{Tùng Dương. (2025, November 5). Chính sách thông thoáng để phát triển thuốc generic. \emph{Đại biểu Nhân
+dân}.}
+\par}
+
+\end{document}
